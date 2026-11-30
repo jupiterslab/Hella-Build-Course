@@ -424,9 +424,10 @@ body{font-family:'Inter',sans-serif;font-size:16px;line-height:1.6;-webkit-font-
   async function handleForgotPassword() {
     const email = document.getElementById('signin-email').value.trim();
     if (!email) return showMsg('Enter your email above first.');
-    const { error } = await sb.auth.resetPasswordForEmail(email);
+    const resetUrl = new URL('reset-password.html?recovery=1', window.location.href).toString();
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: resetUrl });
     if (error) showMsg(error.message);
-    else showMsg('Password reset link sent. Check your email.', 'ok');
+    else showMsg('Check your email for a password reset link. The link will open a screen to choose your new password.', 'ok');
   }
 </script>
 </body>
