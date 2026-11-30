@@ -1,6 +1,20 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* Compatibility for recovery emails that still land on the public site URL. */
+(() => {
+  const query=new URLSearchParams(location.search);
+  const hash=new URLSearchParams(location.hash.slice(1));
+  if (query.get('type')!=='recovery' && hash.get('type')!=='recovery' && query.get('recovery')!=='1') return;
+  const destination=new URL('reset-password.html',location.href);
+  for(const key of ['code','token_hash','type']) if(query.has(key)) destination.searchParams.set(key,query.get(key));
+  destination.searchParams.set('recovery','1');
+  destination.hash=location.hash;
+  location.replace(destination.href);
+})();
+</script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Hella Build — From Skills to Systems</title>
