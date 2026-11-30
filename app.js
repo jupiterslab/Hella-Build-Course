@@ -11,6 +11,42 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const { createClient } = supabase;
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// ── PASSWORD RECOVERY ROUTING ───────────────
+// Supabase creates a session for recovery links; don't show the course first.
+const HB_RECOVERY_PENDING = 'hella-build:recovery-pending';
+function hbRecoveryPending() {
+  try { return sessionStorage.getItem(HB_RECOVERY_PENDING) === '1'; }
+  catch (_) { return false; }
+}
+function hbIsRecoveryLink() {
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.slice(1));
+  return query.get('type') === 'recovery' ||
+         hash.get('type') === 'recovery' ||
+         query.get('recovery') === '1';
+}
+function hbOnResetPage() {
+  return /(?:^|\/)reset-password\.html$/i.test(window.location.pathname);
+}
+function hbRouteToReset() {
+  if (hbOnResetPage()) return;
+  const target = new URL('reset-password.html', window.location.href);
+  const source = new URLSearchParams(window.location.search);
+  for (const key of ['code', 'token_hash', 'type']) {
+    if (source.has(key)) target.searchParams.set(key, source.get(key));
+  }
+  target.searchParams.set('recovery', '1');
+  target.hash = window.location.hash;
+  window.location.replace(target.href);
+}
+// Catch older email links that were issued with a course page as the redirect.
+if (hbIsRecoveryLink() && !hbOnResetPage()) hbRouteToReset();
+sb.auth.onAuthStateChange((event) => {
+  if (event !== 'PASSWORD_RECOVERY') return;
+  try { sessionStorage.setItem(HB_RECOVERY_PENDING, '1'); } catch (_) {}
+  if (!hbOnResetPage()) hbRouteToReset();
+});
+
 // ── AUTH UTILITIES ──────────────────────────
 
 // Get current session
@@ -28,6 +64,10 @@ async function getUser() {
 // Redirect to login if not authenticated
 // Call this at the top of any protected page
 async function requireAuth() {
+  if (hbIsRecoveryLink() || hbRecoveryPending()) {
+    hbRouteToReset();
+    return null;
+  }
   const session = await getSession();
   if (!session) {
     window.location.href = 'login.html';
@@ -39,6 +79,10 @@ async function requireAuth() {
 // Redirect to dashboard if already logged in
 // Call this on login/signup pages
 async function redirectIfLoggedIn(destination = 'orientation.html') {
+  if (hbIsRecoveryLink() || hbRecoveryPending()) {
+    hbRouteToReset();
+    return;
+  }
   const session = await getSession();
   if (session) {
     window.location.href = destination;
@@ -47,6 +91,7 @@ async function redirectIfLoggedIn(destination = 'orientation.html') {
 
 // Sign out
 async function signOut() {
+  try { sessionStorage.removeItem(HB_RECOVERY_PENDING); } catch (_) {}
   await sb.auth.signOut();
   window.location.href = 'login.html';
 }
