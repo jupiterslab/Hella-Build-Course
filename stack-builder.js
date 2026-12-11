@@ -1,6 +1,9 @@
 async function openStackBuilder(userId) {
   const byId = id => document.getElementById(id);
   const status = byId('stack-status'), retry = byId('retry-stack');
+  const draftKey = `hella-build:stack-draft:${userId}`;
+  let pendingDraft = null;
+  try { pendingDraft = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   async function read(name) {
     const {data,error} = await sb.from('worksheets').select('data').eq('user_id',userId).eq('worksheet_name',name).maybeSingle();
     if (error) throw error;
@@ -16,6 +19,7 @@ async function openStackBuilder(userId) {
     retry.onclick = () => openStackBuilder(userId);
     return;
   }
+  if (pendingDraft?.guidedStack) saved = { ...saved, ...pendingDraft };
   const lead = byId('lead'), support = byId('support'), audience = byId('audience'), result = byId('result');
   const confirm = byId('confirm-stack');
   const clean = value => typeof value === 'string' ? value.trim() : '';
@@ -50,7 +54,7 @@ async function openStackBuilder(userId) {
     options(support,choices,preferred || sameRole.find(s=>key(s)!==key(lead.value)));
   }
   supports(old.support || saved['s1-support']);
-  audience.value = clean(old.audience);
+  audience.value = clean(old.audience ?? saved['s1-context']);
   const initialEvidence = rows.find(row => row.outcome && row.skills.some(s => key(s) === key(lead.value)));
   result.value = clean(old.result ?? saved['s1-advantage'] ?? initialEvidence?.outcome);
   function sentence() {
@@ -98,18 +102,54 @@ async function openStackBuilder(userId) {
     });
     return queue;
   }
+  let unsaved = false;
+  function cacheDraft(payload) {
+    try { sessionStorage.setItem(draftKey, JSON.stringify({ guidedStack: payload.guidedStack })); } catch {}
+  }
+  function clearDraft(payload) {
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(draftKey));
+      if (JSON.stringify(cached?.guidedStack) === JSON.stringify(payload.guidedStack)) sessionStorage.removeItem(draftKey);
+    } catch {}
+  }
   async function saveDraft(version) {
-    try { await write(snapshot()); if(version===revision) {status.textContent='Draft saved.';retry.hidden=true;} }
-    catch { if(version===revision) { status.textContent='Your draft could not be saved.';retry.hidden=false;retry.onclick=()=>saveDraft(revision); } }
+    const payload = snapshot();
+    try {
+      await write(payload);
+      if (version === revision) {
+        clearDraft(payload);
+        unsaved = false;
+        status.textContent = 'Draft saved.';
+        retry.hidden = true;
+      }
+    } catch {
+      if (version === revision) {
+        status.textContent = 'Your draft could not sync. Try again.';
+        retry.hidden = false;
+        retry.onclick = () => saveDraft(revision);
+      }
+    }
   }
   function edited() {
     render(); retry.hidden=true;
     const version=++revision;
+    unsaved = true;
+    cacheDraft(snapshot());
     clearTimeout(timer); status.textContent='Saving draft…';
     timer=setTimeout(()=>saveDraft(version),350);
   }
   lead.onchange=()=>{supports(support.value===lead.value ? '' : support.value);edited();};
   support.onchange=edited; audience.oninput=edited; result.oninput=edited;
+  if (pendingDraft?.guidedStack) edited();
+  document.addEventListener('click', async event => {
+    const link = event.target.closest('a[href]');
+    if (!unsaved || !link || link.origin !== location.origin || link.target || link.hasAttribute('download') ||
+        event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    clearTimeout(timer);
+    await saveDraft(revision);
+    location.href = link.href;
+  });
   confirm.onclick=async()=>{
     for(const field of [audience,result]) {
       if(!field.value.trim()) { field.focus(); status.textContent=field===audience?'Add who you would help.':'Add what they could do with your help.';return; }
@@ -117,11 +157,14 @@ async function openStackBuilder(userId) {
     clearTimeout(timer); ++revision;
     byId('stack-details').disabled=true; lead.disabled=support.disabled=true; retry.hidden=true;
     try {
-      const payload=snapshot(); payload.primaryStack=payload['s1-sentence'];payload['primary-stack']=payload.primaryStack;
+      const draft = snapshot();
+      const payload = {...draft, primaryStack: draft['s1-sentence'], 'primary-stack': draft['s1-sentence']};
       await write(payload); saved=payload;
-      const {error}=await sb.from('progress').upsert({user_id:userId,module_id:'module-02',completed:true,completed_at:new Date().toISOString()},{onConflict:'user_id,module_id'});
+      clearDraft(draft);
+      unsaved = false;
+      const {error}=await markModuleComplete('module-02');
       if(error) throw error;
-      byId('ck-02').textContent='✓';byId('ck-02').classList.add('done');byId('next-btn').classList.add('unlocked');
+      renderModuleCompletion('module-02');
       status.textContent='Stack saved. Module 2 complete.';
       byId('next-btn').focus();
     } catch { status.textContent='Could not finish saving. Try again.'; }

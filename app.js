@@ -101,13 +101,87 @@ async function signOut() {
 // Mark a module as complete
 async function markModuleComplete(moduleId) {
   const user = await getUser();
-  if (!user) return;
-  await sb.from('progress').upsert({
+  if (!user) return { error: 'Not logged in' };
+  return sb.from('progress').upsert({
     user_id: user.id,
     module_id: moduleId,
     completed: true,
     completed_at: new Date().toISOString()
   }, { onConflict: 'user_id,module_id' });
+}
+
+const HB_COURSE_MODULES = ['00', '01', '02', '03', '04', '05', '06', 'bonus'];
+let hbCompletedModules = [];
+
+function renderCourseProgress(completed) {
+  hbCompletedModules = completed;
+  const done = new Set(completed);
+  const count = HB_COURSE_MODULES.filter(id => done.has(`module-${id}`)).length;
+  const percent = Math.round(count / HB_COURSE_MODULES.length * 100) + '%';
+  document.getElementById('prog-fill').style.width = percent;
+  document.getElementById('prog-pct').textContent = percent;
+
+  const items = document.querySelectorAll('.sidebar .sb-item');
+  HB_COURSE_MODULES.forEach((id, index) => {
+    let item = items[index];
+    if (!item) return;
+    const finished = done.has(`module-${id}`);
+    const unlocked = index < 2 || finished || done.has(`module-${HB_COURSE_MODULES[index - 1]}`);
+    if (unlocked && item.tagName !== 'A') {
+      const link = document.createElement('a');
+      link.className = item.className;
+      link.href = id === 'bonus' ? 'bonus.html' : `module${Number(id)}.html`;
+      link.append(...item.childNodes);
+      item.replaceWith(link);
+      item = link;
+    }
+    const badge = item.querySelector('.sb-check');
+    badge.textContent = finished ? '✓' : unlocked ? '' : '🔒';
+    badge.classList.toggle('done', finished);
+    badge.classList.toggle('locked', !unlocked);
+  });
+}
+
+function renderModuleCompletion(moduleId) {
+  renderCourseProgress([...hbCompletedModules, moduleId]);
+  document.getElementById('next-btn')?.classList.add('unlocked');
+}
+
+async function saveModuleCompletion(save, moduleId, button, retryLabel) {
+  try {
+    const saved = await save();
+    if (saved.error) throw saved.error;
+    if (!hbCompletedModules.includes(moduleId)) {
+      const completion = await markModuleComplete(moduleId);
+      if (completion.error) throw completion.error;
+    }
+  } catch {
+    const alert = document.getElementById('alert-complete');
+    alert.textContent = 'Could not finish saving. Check your connection and try again.';
+    alert.className = 'alert-msg alert-err show';
+    button.disabled = false;
+    button.textContent = retryLabel;
+    return false;
+  }
+  return true;
+}
+
+function fieldText(id) {
+  return document.getElementById(id)?.value.trim() || '';
+}
+
+// Keep an editable review in sync until the learner writes their own version.
+function refreshWorksheetSummary(id, build, saved) {
+  const field = document.getElementById(id);
+  const generated = build();
+  if (saved !== undefined) {
+    field.dataset.generated = saved ?? generated;
+  }
+  if (!field.value || field.value === field.dataset.generated) {
+    field.value = generated;
+    field.dataset.generated = generated;
+  }
+  return field.dataset.generated || '';
 }
 
 // Get all completed modules for current user
@@ -125,16 +199,21 @@ async function getProgress() {
 // ── WORKSHEET UTILITIES ─────────────────────
 
 // Save worksheet data (any module)
-async function saveWorksheet(worksheetName, data) {
-  const user = await getUser();
-  if (!user) return { error: 'Not logged in' };
-  const { error } = await sb.from('worksheets').upsert({
-    user_id: user.id,
-    worksheet_name: worksheetName,
-    data: data,
-    updated_at: new Date().toISOString()
-  }, { onConflict: 'user_id,worksheet_name' });
-  return { error };
+const hbWorksheetWrites = new Map();
+function saveWorksheet(worksheetName, data) {
+  const previous = hbWorksheetWrites.get(worksheetName) || Promise.resolve();
+  const next = previous.then(async () => {
+    const user = await getUser();
+    if (!user) return { error: 'Not logged in' };
+    return sb.from('worksheets').upsert({
+      user_id: user.id,
+      worksheet_name: worksheetName,
+      data,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id,worksheet_name' });
+  }).catch(error => ({ error }));
+  hbWorksheetWrites.set(worksheetName, next);
+  return next;
 }
 
 // Load worksheet data
