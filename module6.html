@@ -6,7 +6,7 @@
 <title>Module 06: Scope &amp; Capacity — Hella Build</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js" type="text/javascript"></script>
+<script src="app.js?v=course-qa-1" type="text/javascript"></script>
 <style>
 :root{--navy:#202328;--navy2:#F3F4F5;--gold:#715397;--gold2:#B494D8;--cyan:#715397;--white:#FFFFFF;--off:#F3F4F5;--text:#202328;--muted:#666B73;--border:rgba(32,35,40,0.1);--gold-border:rgba(180,148,216,0.3);}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
@@ -199,8 +199,8 @@ nav{position:sticky;top:0;z-index:200;background:rgba(245,243,238,.9);backdrop-f
   </aside>
   <main class="main">
     <div class="progress-strip">
-      <div class="prog-row"><span class="prog-label">Course Progress</span><span class="prog-pct" id="prog-pct">85%</span></div>
-      <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width:85%;"></div></div>
+      <div class="prog-row"><span class="prog-label">Course Progress</span><span class="prog-pct" id="prog-pct">…</span></div>
+      <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width:0%;"></div></div>
     </div>
 
     <div class="mod-hero" style="margin-top:40px;">
@@ -240,7 +240,7 @@ nav{position:sticky;top:0;z-index:200;background:rgba(245,243,238,.9);backdrop-f
         <textarea class="field-input" id="sa-scope" placeholder="e.g. Four sessions, a positioning statement, and an offer document delivered over 30 days." oninput="autosave()"></textarea>
 
         <div class="field-label">What is NOT included</div>
-        <div class="field-hint">Copy from your Module 4 exclusions. These must be explicit.</div>
+        <div class="field-hint">Review the exclusions carried over from your offer. Make them explicit.</div>
         <textarea class="field-input" id="sa-excluded" placeholder="List work that requires a separate agreement." oninput="autosave()"></textarea>
 
         <div class="field-label">Client responsibilities</div>
@@ -343,8 +343,8 @@ nav{position:sticky;top:0;z-index:200;background:rgba(245,243,238,.9);backdrop-f
     <div class="lockin-section">
       <div class="lockin-tag">Required decision</div>
       <div class="lockin-title">Write Your Client Agreement Terms.</div>
-      <p class="lockin-rule">Combine the six areas from Part 1 into your client agreement terms.</p>
-      <textarea class="lockin-input" id="final-agreement" placeholder="Combine scope, exclusions, client responsibilities, revisions, payment terms, and cancellation terms." oninput="autosave(); checkLockIn();"></textarea>
+      <p class="lockin-rule">Review the agreement built from your six answers. Edit it here if you want to refine it.</p>
+      <textarea class="lockin-input" id="final-agreement" placeholder="Combine scope, exclusions, client responsibilities, revisions, payment terms, and cancellation terms." oninput="autosave(false); checkLockIn();"></textarea>
       <div class="lockin-warn" id="lockin-warn">⚠ Your client agreement must cover all six areas before you can advance.</div>
       <div class="lockin-ok" id="lockin-ok">✓ Client agreement documented. Bonus Module is now unlocked.</div>
     </div>
@@ -379,26 +379,43 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('sb-email').textContent = user.email;
   document.getElementById('sb-av').textContent = initials;
   const completed = await getProgress();
-  const pct = Math.max(85, Math.round(((completed.length + 7) / 9) * 100));
-  document.getElementById('prog-fill').style.width = pct + '%';
-  document.getElementById('prog-pct').textContent = pct + '%';
-  ['00','01','02','03','04','05','06'].forEach(n => {
-    const c = document.getElementById(`ck-${n}`);
-    if (c && (completed.includes(`module-0${n}`) || n === '00')) { c.textContent = '✓'; c.classList.add('done'); }
+  renderCourseProgress(completed);
+  if (completed.includes('module-06')) document.getElementById('next-btn').classList.add('unlocked');
+  const [saved, offer] = await Promise.all([
+    loadWorksheet('scope-protection-toolkit'), loadWorksheet('offer-blueprint')
+  ]);
+  populate({
+    'sa-scope': [offer?.['def-04'], offer?.['def-05']].filter(Boolean).join(' · '),
+    'sa-excluded': offer?.['def-06'] || offer?.['oc-excludes'] || '',
+    ...saved
   });
-  if (completed.includes('module-06')) {
-    document.getElementById('next-btn').classList.add('unlocked');
-    const c = document.getElementById('ck-06');
-    if (c) { c.textContent = '✓'; c.classList.add('done'); }
-  }
-  const saved = await loadWorksheet('scope-protection-toolkit');
-  if (saved) populate(saved);
 });
-function autosave(){clearTimeout(saveTimer);setSave('saving');saveTimer=setTimeout(doSave,1400);}
-async function doSave(){const{error}=await saveWorksheet('scope-protection-toolkit',collect());setSave(error?'error':'saved');}
+const agreementFields = {
+  'sa-scope':'Scope', 'sa-excluded':'Exclusions', 'sa-client-resp':'Client responsibilities',
+  'sa-revisions':'Revisions', 'sa-payment':'Payment', 'sa-cancel':'Cancellation'
+};
+
+function buildAgreement() {
+  const terms = Object.entries(agreementFields).map(([id, label]) => {
+    const value = fieldText(id);
+    return value ? `${label}: ${value}` : '';
+  });
+  return terms.every(Boolean) ? terms.join('\n\n') : '';
+}
+
+function autosave(refresh = true) {
+  if (refresh) {
+    refreshWorksheetSummary('final-agreement', buildAgreement);
+    checkLockIn();
+  }
+  clearTimeout(saveTimer);
+  setSave('saving');
+  saveTimer = setTimeout(doSave, 1400);
+}
+async function doSave(){const{error}=await saveWorksheet('scope-protection-toolkit',collect());setSave(error?'error':'saved'); return { error };}
 function setSave(s){const dot=document.getElementById('save-dot');const txt=document.getElementById('save-txt');dot.className='save-dot';if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}else{txt.textContent='Error — check connection';}}
-function collect(){const ids=['sa-scope','sa-excluded','sa-client-resp','sa-revisions','sa-payment','sa-cancel','scr1-sit','scr1-script','scr2-sit','scr2-script','scr3-sit','scr3-script','cr-1','cr-2','cr-3','cr-4','cr-5','aud-need','aud-gen','aud-cap','aud-unsust','aud-changes','aud-vision','final-agreement'];const data={};ids.forEach(id=>{const el=document.getElementById(id);if(el)data[id]=el.value||'';});return data;}
-function populate(saved){Object.keys(saved).forEach(key=>{const el=document.getElementById(key);if(el)el.value=saved[key];});if(saved['final-agreement'])checkLockIn();setSave('saved');}
+function collect(){const ids=['sa-scope','sa-excluded','sa-client-resp','sa-revisions','sa-payment','sa-cancel','scr1-sit','scr1-script','scr2-sit','scr2-script','scr3-sit','scr3-script','cr-1','cr-2','cr-3','cr-4','cr-5','aud-need','aud-gen','aud-cap','aud-unsust','aud-changes','aud-vision','final-agreement'];const data={};ids.forEach(id=>{const el=document.getElementById(id);if(el)data[id]=el.value||'';});data.generatedAgreement=document.getElementById('final-agreement').dataset.generated||'';return data;}
+function populate(saved){Object.keys(saved).forEach(key=>{const el=document.getElementById(key);if(el)el.value=saved[key];});refreshWorksheetSummary('final-agreement', buildAgreement, saved.generatedAgreement ?? null);checkLockIn();if(saved['final-agreement'])setSave('saved');}
 function checkLockIn(){const val=document.getElementById('final-agreement').value.trim();document.getElementById('lockin-warn').style.display='none';document.getElementById('lockin-ok').style.display=val.length>80?'block':'none';}
 async function completeModule(){
   const agreement=document.getElementById('final-agreement').value.trim();
@@ -406,10 +423,9 @@ async function completeModule(){
   const btn=document.getElementById('complete-btn');
   btn.innerHTML='<span style="display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid rgba(180,148,216,.3);border-top-color:var(--gold);animation:spin .7s linear infinite;"></span> Saving...';
   btn.disabled=true;
-  await doSave();
-  await markModuleComplete('module-06');
-  const c=document.getElementById('ck-06');if(c){c.textContent='✓';c.classList.add('done');}
-  document.getElementById('next-btn').classList.add('unlocked');
+  clearTimeout(saveTimer);
+  if (!await saveModuleCompletion(doSave, 'module-06', btn, 'Complete Module 6 →')) return;
+  renderModuleCompletion('module-06');
   const a=document.getElementById('alert-complete');
   a.textContent='✓ Module 6 complete! Your Scope Protection Toolkit is saved. The Bonus Module is now unlocked.';
   a.className='alert-msg alert-ok show';

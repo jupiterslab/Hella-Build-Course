@@ -6,7 +6,7 @@
 <title>Module 02: Skill Stacking — Hella Build</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js" type="text/javascript"></script>
+<script src="app.js?v=course-qa-1" type="text/javascript"></script>
 <style>
 :root{
   --navy:#202328;--navy2:#F3F4F5;
@@ -264,10 +264,10 @@ nav{position:sticky;top:0;z-index:200;background:rgba(245,243,238,.9);backdrop-f
     <div class="progress-strip">
       <div class="prog-row">
         <span class="prog-label">Course Progress</span>
-        <span class="prog-pct" id="prog-pct">30%</span>
+        <span class="prog-pct" id="prog-pct">…</span>
       </div>
       <div class="prog-track">
-        <div class="prog-fill" id="prog-fill" style="width:30%;"></div>
+        <div class="prog-fill" id="prog-fill" style="width:0%;"></div>
       </div>
     </div>
 
@@ -332,27 +332,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('sb-av').textContent = initials;
 
   const completed = await getProgress();
-  const pct = Math.max(30, Math.round(((completed.length + 3) / 9) * 100));
-  document.getElementById('prog-fill').style.width = pct + '%';
-  document.getElementById('prog-pct').textContent = pct + '%';
-
-  ['00','01','02'].forEach(n => {
-    if (completed.includes(`module-0${n}`) || n === '00') {
-      const c = document.getElementById(`ck-${n}`);
-      if (c) { c.textContent = '✓'; c.classList.add('done'); }
-    }
-  });
-
-  if (completed.includes('module-02')) {
-    const c = document.getElementById('ck-02');
-    if (c) { c.textContent = '✓'; c.classList.add('done'); }
-    document.getElementById('next-btn').classList.add('unlocked');
-  }
-
+  renderCourseProgress(completed);
+  if (completed.includes('module-02')) document.getElementById('next-btn').classList.add('unlocked');
   await openStackBuilder(user.id);
 });
 </script>
-<script src="stack-builder.js?v=1"></script>
+<script src="stack-builder.js?v=2"></script>
 <script src="learner-experience.js?v=1" defer></script>
 </body>
 </html>
