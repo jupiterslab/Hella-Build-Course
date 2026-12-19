@@ -6,7 +6,7 @@
 <title>Bonus Module: From Skill to System — Hella Build</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=course-qa-1" type="text/javascript"></script>
+<script src="app.js?v=course-qa-2" type="text/javascript"></script>
 <style>
 :root{--navy:#202328;--navy2:#F3F4F5;--gold:#715397;--gold2:#B494D8;--cyan:#715397;--white:#FFFFFF;--off:#F3F4F5;--text:#202328;--muted:#666B73;--border:rgba(32,35,40,0.1);--gold-border:rgba(180,148,216,0.3);}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
@@ -585,7 +585,7 @@ function updateClientMath(clearInvalid = true) {
   const total = clientMathTotal(fieldText('math-price'), fieldText('math-clients'));
   if (total || clearInvalid) document.getElementById('math-revenue').value = total;
 }
-function autosave(){clearTimeout(saveTimer);setSave('saving');saveTimer=setTimeout(doSave,1400);}
+function autosave(){clearTimeout(saveTimer);setSave('saving'); hbCacheCurrentDraft(); queueMicrotask(hbCacheCurrentDraft);saveTimer=setTimeout(doSave,1400);}
 async function doSave(){const{error}=await saveWorksheet('revenue-roadmap',collect());setSave(error?'error':'saved'); return { error };}
 function setSave(s){const dot=document.getElementById('save-dot');const txt=document.getElementById('save-txt');dot.className='save-dot';if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}else{txt.textContent='Error';}}
 function collect(){

@@ -1,0 +1,17 @@
+name: Course regression QA
+on:
+  push:
+    branches: ['qa/*']
+  pull_request:
+    branches: [main]
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check app.js
+      - run: node tests/password-recovery.test.cjs
+      - run: node tests/course-qa.test.cjs

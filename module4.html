@@ -6,7 +6,7 @@
 <title>Module 04: Offer Design — Hella Build</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=course-qa-1" type="text/javascript"></script>
+<script src="app.js?v=course-qa-2" type="text/javascript"></script>
 <style>
 :root{
   --navy:#202328;--navy2:#F3F4F5;
@@ -561,7 +561,7 @@ function updateContainer() {
 
 function autosavePricing() {
   clearTimeout(saveTimer);
-  setSave('saving');
+  setSave('saving'); hbCacheCurrentDraft(); queueMicrotask(hbCacheCurrentDraft);
   const dot2 = document.getElementById('save-dot-ps');
   const txt2 = document.getElementById('save-txt-ps');
   if (dot2) { dot2.className = 'save-dot saving'; txt2.textContent = 'Saving...'; }
@@ -574,7 +574,7 @@ function autosavePricing() {
 function autosave(refresh = true) {
   if (refresh) updateContainer();
   clearTimeout(saveTimer);
-  setSave('saving');
+  setSave('saving'); hbCacheCurrentDraft(); queueMicrotask(hbCacheCurrentDraft);
   saveTimer = setTimeout(doSave, 1400);
 }
 

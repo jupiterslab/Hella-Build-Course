@@ -24,13 +24,18 @@ async function browserSession(url, {pending = false, loggedIn = true, fireRecove
       getSession: async () => ({data: {session}}),
       getUser: async () => ({data: {user: session?.user || null}}),
       signOut: async () => ({}),
-    }
+    },
+    from: () => ({select: () => ({eq: () => ({eq: async () => ({data:[{module_id:'module-01'}],error:null})})})})
   };
   const context = vm.createContext({
     supabase: {createClient: () => sb},
     URL,
     URLSearchParams,
     sessionStorage: storage,
+    localStorage: storage,
+    alert: () => {},
+    setTimeout,
+    sb: undefined,
     window: {location: {
       href: url,
       pathname: parsed.pathname,
