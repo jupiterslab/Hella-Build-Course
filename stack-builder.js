@@ -122,14 +122,30 @@ async function openStackBuilder(userId) {
         status.textContent = 'Draft saved.';
         retry.hidden = true;
       }
+      return !unsaved;
     } catch {
       if (version === revision) {
         status.textContent = 'Your draft could not sync. Try again.';
         retry.hidden = false;
         retry.onclick = () => saveDraft(revision);
       }
+      return false;
     }
   }
+  hbSpecialDraft = {
+    dirty: () => unsaved,
+    flush: async () => {
+      if (!unsaved) return true;
+      clearTimeout(timer);
+      return saveDraft(revision);
+    }
+  };
+  window.addEventListener('pagehide', () => {
+    if (unsaved && !hbRecoveryPending()) void hbSpecialDraft.flush();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && unsaved && !hbRecoveryPending()) void hbSpecialDraft.flush();
+  });
   function edited() {
     render(); retry.hidden=true;
     const version=++revision;
@@ -147,10 +163,13 @@ async function openStackBuilder(userId) {
         event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     clearTimeout(timer);
-    await saveDraft(revision);
-    location.href = link.href;
+    if (await saveDraft(revision)) location.href = link.href;
   });
   confirm.onclick=async()=>{
+    if (!lead.value || !support.value || key(lead.value) === key(support.value)) {
+      status.textContent='Choose two different skills before completing Module 2.';
+      return;
+    }
     for(const field of [audience,result]) {
       if(!field.value.trim()) { field.focus(); status.textContent=field===audience?'Add who you would help.':'Add what they could do with your help.';return; }
     }

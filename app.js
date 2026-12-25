@@ -295,6 +295,7 @@ async function getProgress() {
 const hbWorksheetWrites = new Map();
 const HB_DRAFT_WORKSHEETS = {'module1.html':'harvest-matrix','module3.html':'direction-compass','module4.html':'offer-blueprint','module5.html':'delivery-system-map','module6.html':'scope-protection-toolkit','bonus.html':'revenue-roadmap'};
 let hbDraftDirty = false;
+let hbSpecialDraft = null;
 let hbDraftRevision = 0;
 let hbDraftMemory = null;
 const hbDraftKey = (user,name) => 'hella-build:draft:v1:'+user+':'+name;
@@ -319,6 +320,13 @@ function hbAcknowledgeDraft(user,name,data) {
   }
 }
 async function hbFlushCurrentDraft() {
+  if (hbSpecialDraft?.dirty()) {
+    try {
+      if (await hbSpecialDraft.flush()) return true;
+    } catch (_) {}
+    alert('Your latest changes have not synced. Stay here and try saving again.');
+    return false;
+  }
   if (!hbDraftDirty || typeof doSave !== 'function') return true;
   try {
     if (typeof saveTimer !== 'undefined') clearTimeout(saveTimer);
@@ -333,7 +341,7 @@ async function hbFlushCurrentDraft() {
 }
 if (typeof window.addEventListener === 'function') {
   window.addEventListener('beforeunload', event => {
-    if (!hbDraftDirty) return;
+    if (!hbDraftDirty && !hbSpecialDraft?.dirty()) return;
     event.preventDefault();
     event.returnValue = '';
   });
