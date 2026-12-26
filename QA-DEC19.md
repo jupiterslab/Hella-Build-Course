@@ -3,3 +3,6 @@ Browser-level recovery markers shared across tabs; sign-out must succeed before 
 
 ## December 25 follow-up
 Module 2 now waits for successful draft sync before same-origin navigation or sign-out, warns before unload, attempts sync when hidden, and rejects completion without two distinct skills. Added mocked persistence tests for failed sync, reload recovery, successful cache clearing, and special worksheet sign-out. The client-side recovery guard is not a server-side authorization guarantee. Do not merge before staging learner acceptance testing and recovery authorization review.
+
+## December 26 technical QA
+Added Chromium browser regression with synthetic authentication and worksheet storage; all external requests blocked, including production Supabase. Covers actual rendered controls and client scripts, not real email delivery, RLS, staging infrastructure or production sessions. Module 2 stale-draft handling now prefers a newer server version (legacy drafts without timestamps are conservatively discarded when a timestamped server version exists). Queued worksheet saves reject a switched account. Browser closure and backend recovery authorization remain release gates; no persistent answer text was added to localStorage. Run both workflow jobs and investigate failures before any merge.

@@ -5,14 +5,23 @@ async function openStackBuilder(userId) {
   let pendingDraft = null;
   try { pendingDraft = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   async function read(name) {
-    const {data,error} = await sb.from('worksheets').select('data').eq('user_id',userId).eq('worksheet_name',name).maybeSingle();
+    const {data,error} = await sb.from('worksheets').select('data,updated_at').eq('user_id',userId).eq('worksheet_name',name).maybeSingle();
     if (error) throw error;
-    return data?.data || {};
+    return data || {data:{},updated_at:null};
   }
   let harvest, saved;
   retry.hidden = true;
   try {
-    [harvest,saved] = await Promise.all([read('harvest-matrix'),read('skill-stack-builder')]);
+    const [harvestRow, stackRow] = await Promise.all([read('harvest-matrix'),read('skill-stack-builder')]);
+    harvest = harvestRow.data || {};
+    saved = stackRow.data || {};
+    const serverTime = Date.parse(stackRow.updated_at);
+    if (pendingDraft && Number.isFinite(serverTime) &&
+        (!Number.isFinite(pendingDraft.at) || pendingDraft.at < serverTime)) {
+      pendingDraft = null;
+      try { sessionStorage.removeItem(draftKey); } catch {}
+      status.textContent = 'Newer saved work restored.';
+    }
   } catch {
     status.textContent = 'Your work could not be loaded. Try again.';
     retry.hidden = false;
@@ -78,7 +87,7 @@ async function openStackBuilder(userId) {
       source.append(summary,...Array.from(evidence.children));
       evidence.append(source);
     }
-    const pair = Boolean(lead.value && support.value);
+    const pair = Boolean(lead.value && support.value && key(lead.value) !== key(support.value));
     const shared = matches.find(row => row.role && [lead.value,support.value].every(skill => row.skills.some(s => key(s) === key(skill))));
     byId('pair-context').textContent = !pair ? '' : shared ? 'You identified both skills in this role: ' + shared.role + '.' : 'Try these together. Where could one skill make the other more useful?';
     byId('need-harvest').hidden = pair;
@@ -104,7 +113,7 @@ async function openStackBuilder(userId) {
   }
   let unsaved = false;
   function cacheDraft(payload) {
-    try { sessionStorage.setItem(draftKey, JSON.stringify({ guidedStack: payload.guidedStack })); } catch {}
+    try { sessionStorage.setItem(draftKey, JSON.stringify({ guidedStack: payload.guidedStack, at: Date.now() })); } catch {}
   }
   function clearDraft(payload) {
     try {

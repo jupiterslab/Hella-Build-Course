@@ -362,10 +362,11 @@ if (typeof document !== 'undefined') {
   });
 }
 function saveWorksheet(worksheetName, data) {
+  const expectedUser = hbActiveUser;
   const previous = hbWorksheetWrites.get(worksheetName) || Promise.resolve();
   const next = previous.then(async () => {
     const user = await getUser();
-    if (!user || hbRecoveryPending()) return { error: 'Sign in again before saving' };
+    if (!user || hbRecoveryPending() || (expectedUser && user.id !== expectedUser)) return { error: 'Sign in again before saving' };
     const result = await sb.from('worksheets').upsert({
       user_id: user.id,
       worksheet_name: worksheetName,
@@ -397,6 +398,7 @@ async function loadWorksheet(worksheetName) {
     return draft.data;
   }
   if (error) { alert('Could not load your saved work. Reload before editing.'); throw error; }
+  if (draft) { try { sessionStorage.removeItem(hbDraftKey(user.id,worksheetName)); } catch (_) {} }
   return data ? data.data : null;
 }
 
