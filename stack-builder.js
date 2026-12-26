@@ -5,14 +5,23 @@ async function openStackBuilder(userId) {
   let pendingDraft = null;
   try { pendingDraft = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   async function read(name) {
-    const {data,error} = await sb.from('worksheets').select('data').eq('user_id',userId).eq('worksheet_name',name).maybeSingle();
+    const {data,error} = await sb.from('worksheets').select('data,updated_at').eq('user_id',userId).eq('worksheet_name',name).maybeSingle();
     if (error) throw error;
-    return data?.data || {};
+    return data || {data:{},updated_at:null};
   }
   let harvest, saved;
   retry.hidden = true;
   try {
-    [harvest,saved] = await Promise.all([read('harvest-matrix'),read('skill-stack-builder')]);
+    const [harvestRow, stackRow] = await Promise.all([read('harvest-matrix'),read('skill-stack-builder')]);
+    harvest = harvestRow.data || {};
+    saved = stackRow.data || {};
+    const serverTime = Date.parse(stackRow.updated_at);
+    if (pendingDraft && Number.isFinite(serverTime) &&
+        (!Number.isFinite(pendingDraft.at) || pendingDraft.at < serverTime)) {
+      pendingDraft = null;
+      try { sessionStorage.removeItem(draftKey); } catch {}
+      status.textContent = 'Newer saved work restored.';
+    }
   } catch {
     status.textContent = 'Your work could not be loaded. Try again.';
     retry.hidden = false;
@@ -78,7 +87,7 @@ async function openStackBuilder(userId) {
       source.append(summary,...Array.from(evidence.children));
       evidence.append(source);
     }
-    const pair = Boolean(lead.value && support.value);
+    const pair = Boolean(lead.value && support.value && key(lead.value) !== key(support.value));
     const shared = matches.find(row => row.role && [lead.value,support.value].every(skill => row.skills.some(s => key(s) === key(skill))));
     byId('pair-context').textContent = !pair ? '' : shared ? 'You identified both skills in this role: ' + shared.role + '.' : 'Try these together. Where could one skill make the other more useful?';
     byId('need-harvest').hidden = pair;
@@ -104,7 +113,7 @@ async function openStackBuilder(userId) {
   }
   let unsaved = false;
   function cacheDraft(payload) {
-    try { sessionStorage.setItem(draftKey, JSON.stringify({ guidedStack: payload.guidedStack })); } catch {}
+    try { sessionStorage.setItem(draftKey, JSON.stringify({ guidedStack: payload.guidedStack, at: Date.now() })); } catch {}
   }
   function clearDraft(payload) {
     try {
@@ -122,14 +131,30 @@ async function openStackBuilder(userId) {
         status.textContent = 'Draft saved.';
         retry.hidden = true;
       }
+      return !unsaved;
     } catch {
       if (version === revision) {
         status.textContent = 'Your draft could not sync. Try again.';
         retry.hidden = false;
         retry.onclick = () => saveDraft(revision);
       }
+      return false;
     }
   }
+  hbSpecialDraft = {
+    dirty: () => unsaved,
+    flush: async () => {
+      if (!unsaved) return true;
+      clearTimeout(timer);
+      return saveDraft(revision);
+    }
+  };
+  window.addEventListener('pagehide', () => {
+    if (unsaved && !hbRecoveryPending()) void hbSpecialDraft.flush();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && unsaved && !hbRecoveryPending()) void hbSpecialDraft.flush();
+  });
   function edited() {
     render(); retry.hidden=true;
     const version=++revision;
@@ -147,10 +172,13 @@ async function openStackBuilder(userId) {
         event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     clearTimeout(timer);
-    await saveDraft(revision);
-    location.href = link.href;
+    if (await saveDraft(revision)) location.href = link.href;
   });
   confirm.onclick=async()=>{
+    if (!lead.value || !support.value || key(lead.value) === key(support.value)) {
+      status.textContent='Choose two different skills before completing Module 2.';
+      return;
+    }
     for(const field of [audience,result]) {
       if(!field.value.trim()) { field.focus(); status.textContent=field===audience?'Add who you would help.':'Add what they could do with your help.';return; }
     }
