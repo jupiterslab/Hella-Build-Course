@@ -139,3 +139,40 @@ test('real DOM: password recovery entry, mismatch and successful mock password u
   await expect(page.locator('#reset-status')).toContainText('Password updated');
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('hb-test:signed-in')))).toBe(false);
 });
+
+test('private-device opt-in: unsynced Module 2 draft survives closing the tab and clears after sync',async({page,context})=>{
+  await setup(page);
+  await page.goto(base+'/module2.html');
+  await expect(page.locator('#guided-work')).toBeVisible();
+  const key='hella-build:durable:hella-build:stack-draft:synthetic-student';
+  await expect(page.locator('#hb-durable-draft-optin')).not.toBeChecked();
+  await page.evaluate(()=>localStorage.setItem('hb-test:fail-writes','true'));
+  await page.locator('#audience').fill('No persistent consent');
+  expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
+  await page.locator('#hb-durable-draft-optin').check();
+  await page.locator('#audience').fill('Recovered after closing');
+  await expect.poll(()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.guidedStack.audience,key)).toBe('Recovered after closing');
+  await page.close();
+  const fresh=await context.newPage();
+  await setup(fresh);
+  await fresh.goto(base+'/module2.html');
+  await expect(fresh.locator('#audience')).toHaveValue('Recovered after closing');
+  await expect(fresh.locator('#retry-stack')).toBeVisible();
+  await fresh.evaluate(()=>localStorage.setItem('hb-test:fail-writes','false'));
+  await fresh.locator('#retry-stack').click();
+  await expect(fresh.locator('#stack-status')).toHaveText('Draft saved.');
+  expect(await fresh.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
+});
+test('private-device opt-out removes persistent copy, preserving same-tab draft',async({page})=>{
+  await setup(page);
+  await page.goto(base+'/module2.html');
+  await expect(page.locator('#guided-work')).toBeVisible();
+  await page.evaluate(()=>localStorage.setItem('hb-test:fail-writes','true'));
+  const key='hella-build:durable:hella-build:stack-draft:synthetic-student';
+  await page.locator('#hb-durable-draft-optin').check();
+  await page.locator('#audience').fill('Private test');
+  await expect.poll(()=>page.evaluate(k=>!!localStorage.getItem(k),key)).toBe(true);
+  await page.locator('#hb-durable-draft-optin').uncheck();
+  expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
+  expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('hella-build:stack-draft:synthetic-student')).guidedStack.audience)).toBe('Private test');
+});

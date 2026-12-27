@@ -2,8 +2,7 @@ async function openStackBuilder(userId) {
   const byId = id => document.getElementById(id);
   const status = byId('stack-status'), retry = byId('retry-stack');
   const draftKey = `hella-build:stack-draft:${userId}`;
-  let pendingDraft = null;
-  try { pendingDraft = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
+  let pendingDraft = hbReadStoredDraft(userId,draftKey);
   async function read(name) {
     const {data,error} = await sb.from('worksheets').select('data,updated_at').eq('user_id',userId).eq('worksheet_name',name).maybeSingle();
     if (error) throw error;
@@ -18,8 +17,8 @@ async function openStackBuilder(userId) {
     const serverTime = Date.parse(stackRow.updated_at);
     if (pendingDraft && Number.isFinite(serverTime) &&
         (!Number.isFinite(pendingDraft.at) || pendingDraft.at < serverTime)) {
+      hbClearStoredDraft(draftKey,item=>!Number.isFinite(item.at)||item.at<serverTime);
       pendingDraft = null;
-      try { sessionStorage.removeItem(draftKey); } catch {}
       status.textContent = 'Newer saved work restored.';
     }
   } catch {
@@ -113,13 +112,10 @@ async function openStackBuilder(userId) {
   }
   let unsaved = false;
   function cacheDraft(payload) {
-    try { sessionStorage.setItem(draftKey, JSON.stringify({ guidedStack: payload.guidedStack, at: Date.now() })); } catch {}
+    hbWriteStoredDraft(userId,draftKey,{guidedStack:payload.guidedStack,at:Date.now()});
   }
   function clearDraft(payload) {
-    try {
-      const cached = JSON.parse(sessionStorage.getItem(draftKey));
-      if (JSON.stringify(cached?.guidedStack) === JSON.stringify(payload.guidedStack)) sessionStorage.removeItem(draftKey);
-    } catch {}
+    hbClearStoredDraft(draftKey,cached=>JSON.stringify(cached.guidedStack)===JSON.stringify(payload.guidedStack));
   }
   async function saveDraft(version) {
     const payload = snapshot();

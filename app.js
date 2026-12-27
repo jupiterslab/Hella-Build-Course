@@ -174,6 +174,7 @@ async function hbEnterCoursePage(session) {
       return false;
     }
     try { localStorage.setItem('hella-build:last-module:'+hbActiveUser,page); } catch (_) {}
+    hbDraftPreferenceControl(hbActiveUser,page);
     return true;
   } catch (_) {
     alert('Could not check your course progress. Check your connection and reload this page.');
@@ -299,8 +300,83 @@ let hbSpecialDraft = null;
 let hbDraftRevision = 0;
 let hbDraftMemory = null;
 const hbDraftKey = (user,name) => 'hella-build:draft:v1:'+user+':'+name;
+// Durable answer storage is off by default. A learner must opt in on a private device.
+// Only unsynced worksheet text is cached; never store the source resume file or credentials.
+const HB_DRAFT_MAX_AGE = 24*60*60*1000;
+const hbDraftPreferenceKey = user => 'hella-build:private-device-drafts:'+user;
+const hbPersistentKey = key => 'hella-build:durable:'+key;
+function hbDurableEnabled(user) {
+  try { return localStorage.getItem(hbDraftPreferenceKey(user)) === '1'; } catch (_) { return false; }
+}
+function hbReadStoredDraft(user,key) {
+  let sameTab = null, durable = null;
+  try { sameTab = JSON.parse(sessionStorage.getItem(key)); } catch (_) {}
+  try {
+    durable = JSON.parse(localStorage.getItem(hbPersistentKey(key)));
+    if (!hbDurableEnabled(user) || !Number.isFinite(durable?.at) || Date.now()-durable.at > HB_DRAFT_MAX_AGE) {
+      localStorage.removeItem(hbPersistentKey(key));
+      durable = null;
+    }
+  } catch (_) {}
+  return durable && (!sameTab || durable.at > (sameTab.at || 0)) ? durable : sameTab;
+}
+function hbWriteStoredDraft(user,key,draft) {
+  try { sessionStorage.setItem(key,JSON.stringify(draft)); } catch (_) {}
+  if (!hbDurableEnabled(user)) return false;
+  try {
+    localStorage.setItem(hbPersistentKey(key),JSON.stringify(draft));
+    return true;
+  } catch (_) {
+    const status = typeof document !== 'undefined' && document.getElementById('hb-draft-preference-status');
+    if (status) status.textContent='Device storage is unavailable. Keep this tab open until your work syncs.';
+    return false;
+  }
+}
+function hbClearStoredDraft(key, matches=()=>true) {
+  for (const [store,storageKey] of [[sessionStorage,key],[localStorage,hbPersistentKey(key)]]) {
+    try {
+      const cached=JSON.parse(store.getItem(storageKey));
+      if (cached && matches(cached)) store.removeItem(storageKey);
+    } catch (_) {}
+  }
+}
+function hbDraftPreferenceControl(user,page) {
+  if (typeof document === 'undefined' || (!HB_DRAFT_WORKSHEETS[page] && page !== 'module2.html')) return;
+  const main=document.querySelector('main.main');
+  if (!main || document.getElementById('hb-draft-preference')) return;
+  const panel=document.createElement('section');
+  panel.id='hb-draft-preference';
+  panel.style.cssText='font-size:13px;line-height:1.5;margin:12px 0;padding:12px 16px;border:1px solid var(--border,#c8c8c8);border-radius:8px;';
+  const label=document.createElement('label'), check=document.createElement('input');
+  check.type='checkbox';check.id='hb-durable-draft-optin';check.checked=hbDurableEnabled(user);
+  label.append(check,document.createTextNode(' Remember unsynced drafts on this private device'));
+  const status=document.createElement('p');
+  status.id='hb-draft-preference-status';
+  status.textContent='Optional: saves a temporary copy on this browser until synced. Anyone with access to this browser profile may be able to read it. Do not enable on shared devices. Copies older than 24 hours are discarded when accessed.';
+  panel.append(label,status);main.prepend(panel);
+  check.addEventListener('change',()=>{
+    try {
+      if (check.checked) {
+        localStorage.setItem(hbDraftPreferenceKey(user),'1');
+        const name=HB_DRAFT_WORKSHEETS[page];
+        const key=name?hbDraftKey(user,name):'hella-build:stack-draft:'+user;
+        const cached=hbReadStoredDraft(user,key);
+        if(cached) hbWriteStoredDraft(user,key,{...cached,at:cached.at||Date.now()});
+        status.textContent='Private-device recovery enabled. Unsynced copies are temporary and remain on this browser until synced, disabled, or discarded when accessed after 24 hours.';
+      } else {
+        localStorage.removeItem(hbDraftPreferenceKey(user));
+        for(const name of Object.values(HB_DRAFT_WORKSHEETS)) localStorage.removeItem(hbPersistentKey(hbDraftKey(user,name)));
+        localStorage.removeItem(hbPersistentKey('hella-build:stack-draft:'+user));
+        status.textContent='Private-device recovery disabled; device copies cleared. Keep this tab open until work syncs.';
+      }
+    } catch (_) {
+      check.checked=hbDurableEnabled(user);
+      status.textContent='Could not update device storage. Keep this tab open until work syncs.';
+    }
+  });
+}
 function hbReadDraft(user,name) {
-  try { return JSON.parse(sessionStorage.getItem(hbDraftKey(user,name))) || null; } catch (_) { return null; }
+  return hbReadStoredDraft(user,hbDraftKey(user,name));
 }
 function hbCacheCurrentDraft() {
   const name = HB_DRAFT_WORKSHEETS[hbPage()];
@@ -308,13 +384,13 @@ function hbCacheCurrentDraft() {
   const draft = {data:collect(), at:Date.now(), revision:++hbDraftRevision};
   hbDraftMemory = draft;
   hbDraftDirty = true;
-  try { sessionStorage.setItem(hbDraftKey(hbActiveUser,name),JSON.stringify(draft)); } catch (_) {}
+  hbWriteStoredDraft(hbActiveUser,hbDraftKey(hbActiveUser,name),draft);
 }
 function hbAcknowledgeDraft(user,name,data) {
   if (HB_DRAFT_WORKSHEETS[hbPage()] !== name) return;
   const cached = hbDraftMemory || hbReadDraft(user,name);
   if (cached && JSON.stringify(cached.data) === JSON.stringify(data)) {
-    try { sessionStorage.removeItem(hbDraftKey(user,name)); } catch (_) {}
+    hbClearStoredDraft(hbDraftKey(user,name),item=>JSON.stringify(item.data)===JSON.stringify(data));
     hbDraftMemory = null;
     hbDraftDirty = false;
   }
@@ -398,7 +474,7 @@ async function loadWorksheet(worksheetName) {
     return draft.data;
   }
   if (error) { alert('Could not load your saved work. Reload before editing.'); throw error; }
-  if (draft) { try { sessionStorage.removeItem(hbDraftKey(user.id,worksheetName)); } catch (_) {} }
+  if (draft) hbClearStoredDraft(hbDraftKey(user.id,worksheetName),item=>(item.at||0)<=draft.at);
   return data ? data.data : null;
 }
 
