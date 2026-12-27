@@ -158,12 +158,17 @@
     quickSkillTarget = false; window.closeSkillPanel();
     submit.disabled = true;
     status.textContent = 'Saving your skills…';
+    const wasManual = !activeRow;
+    // Persist the submitted matrix snapshot before the network attempt.
+    // Retrying a failed manual submission must update the same row, not append a duplicate.
+    activeRow = target;
+    hbCacheCurrentDraft();
     try {
       const result = await window.doSave();
       if (result.error) throw new Error('Saving failed. Your answer is still on this page. Try again.');
       refreshCount();
-      if (activeRow) { reviewRows(queue); if (!form.hidden) skill.focus(); }
-      else { form.reset(); status.textContent = 'Added to your matrix.'; role.focus(); }
+      if (!wasManual && queue.includes(target)) { reviewRows(queue); if (!form.hidden) skill.focus(); }
+      else { activeRow = null; form.reset(); status.textContent = 'Added to your matrix.'; role.focus(); }
     } catch (error) { status.textContent = error.message; }
     finally { submit.disabled = false; }
   });

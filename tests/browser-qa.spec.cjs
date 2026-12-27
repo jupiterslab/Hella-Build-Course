@@ -180,13 +180,36 @@ test('private-device opt-out removes persistent copy, preserving same-tab draft'
 test('Module 1 cannot unlock a dead-end stack and recognizes distinct skills',async({page})=>{
   await setup(page,{done:['module-00'],worksheets:{}});
   await page.goto(base+'/module1.html');
-  await expect(page.locator('#r1c')).toBeVisible();
+  await page.getByRole('button',{name:'Add experience manually',exact:true}).click();
+  await page.locator('#experience-role').fill('Business analyst');
+  await page.locator('#experience-work').fill('Documented workflows');
+  await page.locator('#experience-skill').fill('systems analysis; SYSTEMS ANALYSIS');
+  await page.getByRole('button',{name:'Add to matrix',exact:true}).click();
+  await expect(page.locator('.experience-status')).toHaveText('Added to your matrix.');
+  await page.locator('.matrix-details > summary').click();
+  await page.locator('.harvest-next > summary').click();
   await page.locator('#primary-skill').fill('Systems analysis');
-  await page.locator('#r1c').fill('systems analysis; SYSTEMS ANALYSIS');
   await page.locator('#complete-btn').click();
   await expect(page.locator('#alert-complete')).toContainText('two different skills');
   await expect(page.locator('#next-btn')).not.toHaveAttribute('href',/./);
   await page.locator('#r1c').fill('Systems analysis; Documentation');
   await page.locator('#complete-btn').click();
   await expect(page.locator('#next-btn')).toHaveAttribute('href','module2.html');
+});
+
+test('failed manual Harvest save: retry updates the original row instead of duplicating it',async({page})=>{
+  await setup(page,{done:['module-00'],worksheets:{}});
+  await page.goto(base+'/module1.html');
+  await page.getByRole('button',{name:'Add experience manually',exact:true}).click();
+  await page.locator('#experience-role').fill('Operations coordinator');
+  await page.locator('#experience-work').fill('Organized client intake');
+  await page.locator('#experience-skill').fill('Documentation, Systems analysis');
+  await page.evaluate(()=>localStorage.setItem('hb-test:fail-writes','true'));
+  await page.getByRole('button',{name:'Add to matrix',exact:true}).click();
+  await expect(page.locator('.experience-status')).toContainText('Saving failed');
+  expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('hella-build:draft:v1:synthetic-student:harvest-matrix')).data.rows.filter(row=>row.a).length)).toBe(1);
+  await page.evaluate(()=>localStorage.setItem('hb-test:fail-writes','false'));
+  await page.getByRole('button',{name:'Add to matrix',exact:true}).click();
+  await expect(page.locator('.experience-status')).toHaveText('Added to your matrix.');
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('hb-test:worksheets'))['harvest-matrix'].data.rows.filter(row=>row.a).length)).toBe(1);
 });
