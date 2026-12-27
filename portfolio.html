@@ -202,9 +202,9 @@ const DOCS = [
     num: '01',
     title: 'Skill Stack Document',
     source: 'Modules 01 + 02',
-    worksheets: ['skill-extraction-matrix','skill-stack-builder'],
+    worksheets: ['harvest-matrix','skill-extraction-matrix','skill-stack-builder'],
     fields: [
-      {label:'Core Skills Identified', keys:['extraction-skills','m1-skills']},
+      {label:'Core Skills Identified', keys:['harvest-skills','extraction-skills','m1-skills']},
       {label:'Primary Skill Stack Name', keys:['s1-name','primary-stack']},
       {label:'Stack Advantage', keys:['s1-advantage']},
       {label:'What Your Stack Solves', keys:['s1-sentence']},
@@ -359,16 +359,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('nav-user').textContent = studentName;
   document.getElementById('student-name').textContent = studentName;
 
-  // Load progress and all worksheets in parallel
-  const [completed, ...worksheets] = await Promise.all([
-    getProgress(),
-    ...['skill-extraction-matrix','skill-stack-builder','direction-compass','offer-blueprint','delivery-system-map','scope-protection-toolkit','revenue-roadmap'].map(w => loadWorksheet(w))
-  ]);
-
+  // Read the actual Module 1 worksheet; keep the old name for legacy learners.
+  const names=['harvest-matrix','skill-extraction-matrix','skill-stack-builder','direction-compass','offer-blueprint','delivery-system-map','scope-protection-toolkit','revenue-roadmap'];
+  const [completed, ...worksheets] = await Promise.all([getProgress(), ...names.map(loadWorksheet)]);
   completedModules = completed || [];
-  ['skill-extraction-matrix','skill-stack-builder','direction-compass','offer-blueprint','delivery-system-map','scope-protection-toolkit','revenue-roadmap'].forEach((name,i) => {
-    if (worksheets[i]) worksheetCache[name] = worksheets[i];
-  });
+  names.forEach((name,i) => { if (worksheets[i]) worksheetCache[name] = worksheets[i]; });
+  const harvest=worksheetCache['harvest-matrix'];
+  if (harvest) {
+    const skills=new Map();
+    const add=value=>{if(typeof value==='string'&&value.trim()&&!skills.has(value.trim().toLowerCase()))skills.set(value.trim().toLowerCase(),value.trim());};
+    add(harvest.primary);
+    for(const row of Array.isArray(harvest.rows)?harvest.rows:[]) {
+      if(typeof row?.c==='string')row.c.split(/[,;+\n]/).forEach(add);
+    }
+    worksheetCache['harvest-matrix']={...harvest,'harvest-skills':[...skills.values()].join(', ')};
+  }
 
   // Determine readiness per doc
   docReadiness = DOCS.map((_,i) => {
@@ -380,6 +385,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ── RENDER DOCS ──────────────────────────────────────────────────
+function escapePortfolioText(value) {
+  return String(value ?? '').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
 function renderDocs() {
   const grid = document.getElementById('docs-grid');
   grid.innerHTML = DOCS.map((doc, i) => {
@@ -394,7 +402,7 @@ function renderDocs() {
         <div class="doc-lock">${ready ? '✓' : '🔒'}</div>
       </div>
       <div class="doc-preview">
-        <div class="doc-preview-text ${hasContent ? 'has-content' : ''}">${hasContent ? preview : (ready ? 'Worksheet completed — ready to download.' : `Complete ${moduleRequired[i].join(' + ')} to unlock this document.`)}</div>
+        <div class="doc-preview-text ${hasContent ? 'has-content' : ''}">${hasContent ? escapePortfolioText(preview) : (ready ? 'Worksheet completed — ready to download.' : `Complete ${moduleRequired[i].join(' + ')} to unlock this document.`)}</div>
       </div>
       <div class="doc-footer">
         <span class="doc-status ${ready ? 'status-ready' : 'status-locked'}">${ready ? '● Ready' : '○ Locked'}</span>
@@ -414,7 +422,7 @@ function getDocPreview(doc) {
     for (const section of doc.fields) {
       for (const key of section.keys) {
         const val = data[key];
-        if (val && val.length > 15) {
+        if (typeof val==='string' && val.length > 15) {
           return val.slice(0, 120) + (val.length > 120 ? '...' : '');
         }
       }
@@ -600,6 +608,7 @@ async function downloadAll() {
 
 // ── PREVIEW ──────────────────────────────────────────────────────
 function previewDoc(i) {
+  if (!docReadiness[i]) return;
   const doc = DOCS[i];
   currentPreviewDoc = i;
   document.getElementById('preview-title').textContent = `Document ${doc.num} — ${doc.title}`;
@@ -618,7 +627,7 @@ function previewDoc(i) {
     if (!combined || combined.trim().length < 3) return;
     html += `<div class="preview-section">
       <div class="preview-section-title">${section.label}</div>
-      <div class="preview-section-content">${combined.replace(/\n/g,'<br>')}</div>
+      <div class="preview-section-content">${escapePortfolioText(combined).replace(/\n/g,'<br>')}</div>
     </div>`;
   });
 

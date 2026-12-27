@@ -176,3 +176,17 @@ test('private-device opt-out removes persistent copy, preserving same-tab draft'
   expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
   expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('hella-build:stack-draft:synthetic-student')).guidedStack.audience)).toBe('Private test');
 });
+
+test('Module 1 cannot unlock a dead-end stack and recognizes distinct skills',async({page})=>{
+  await setup(page,{done:['module-00'],worksheets:{}});
+  await page.goto(base+'/module1.html');
+  await expect(page.locator('#r1c')).toBeVisible();
+  await page.locator('#primary-skill').fill('Systems analysis');
+  await page.locator('#r1c').fill('systems analysis; SYSTEMS ANALYSIS');
+  await page.locator('#complete-btn').click();
+  await expect(page.locator('#alert-complete')).toContainText('two different skills');
+  await expect(page.locator('#next-btn')).not.toHaveAttribute('href',/./);
+  await page.locator('#r1c').fill('Systems analysis; Documentation');
+  await page.locator('#complete-btn').click();
+  await expect(page.locator('#next-btn')).toHaveAttribute('href','module2.html');
+});

@@ -57,6 +57,14 @@ jobs:
           psql -v ON_ERROR_STOP=1 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -f supabase/qa/recovery-authorization.sql
       - name: Real local authentication and RLS tests
         run: node tests/local-auth-qa.cjs "$RUNNER_TEMP/hb-local-status.json"
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.56.1 @supabase/supabase-js@2.89.0 jspdf@2.5.1
+          npx playwright install --with-deps chromium
+      - name: Authenticated browser learner journey
+        env:
+          HB_LOCAL_STATUS: ${{ runner.temp }}/hb-local-status.json
+        run: npx playwright test tests/local-learner.spec.cjs --workers=1 --reporter=line
       - name: Remove disposable stack
         if: always()
         run: supabase stop --no-backup

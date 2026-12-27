@@ -1364,6 +1364,15 @@ async function completeModule() {
     a.className='alert-msg alert-err show';
     return;
   }
+  // Module 2 requires two distinct skills. Use the same normalization as its stack builder.
+  const skills = new Set([primary,...collect().rows.flatMap(row=>row.c.split(/[,;+\n]/))].map(value=>value.trim().toLowerCase()).filter(Boolean));
+  if (skills.size < 2) {
+    const a=document.getElementById('alert-complete');
+    a.textContent='Add at least two different skills in your Harvest Matrix before continuing to Module 2.';
+    a.className='alert-msg alert-err show';
+    return;
+  }
+  clearTimeout(saveTimer);
   const btn=document.getElementById('complete-btn');
   btn.innerHTML='<span style="display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid rgba(180,148,216,.3);border-top-color:var(--gold);animation:spin .7s linear infinite;"></span> Saving...';
   btn.disabled=true;
