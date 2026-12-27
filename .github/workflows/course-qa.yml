@@ -30,3 +30,33 @@ jobs:
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test tests/browser-qa.spec.cjs --workers=1 --reporter=line
+
+  local-auth-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.98.2'
+      - name: Start disposable local Supabase (no link or remote access)
+        run: |
+          supabase init
+          supabase start
+          supabase status -o json > "$RUNNER_TEMP/hb-local-status.json"
+      - name: Apply baseline and candidate to local database only
+        run: |
+          psql -v ON_ERROR_STOP=1 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -f supabase/admin-setup.sql
+          psql -v ON_ERROR_STOP=1 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -f supabase/qa/recovery-authorization.sql
+      - name: Real local authentication and RLS tests
+        run: node tests/local-auth-qa.cjs "$RUNNER_TEMP/hb-local-status.json"
+      - name: Remove disposable stack
+        if: always()
+        run: supabase stop --no-backup
