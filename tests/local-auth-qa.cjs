@@ -19,7 +19,7 @@ const password=(email,pw)=>call('/auth/v1/token?grant_type=password',{method:'PO
 const refresh=token=>call('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:token}});
 const rows=(token,id)=>call('/rest/v1/worksheets?select=worksheet_name,data&user_id=eq.'+id,{token});
 const save=(token,id,value)=>call('/rest/v1/worksheets?on_conflict=user_id,worksheet_name',{method:'POST',token,prefer:'resolution=merge-duplicates,return=representation',body:{user_id:id,worksheet_name:'qa-synthetic',data:{value}}});
-const progress=(token,id)=>call('/rest/v1/progress?on_conflict=user_id,module_id',{method:'POST',token,prefer:'resolution=merge-duplicates,return=representation',body:{user_id:id,module_id:'module-01',completed:true}});
+const progress=(token,id,moduleId='module-01')=>call('/rest/v1/progress?on_conflict=user_id,module_id',{method:'POST',token,prefer:'resolution=merge-duplicates,return=representation',body:{user_id:id,module_id:moduleId,completed:true}});
 const claims=token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString());
 const methodNames=token=>claims(token).amr?.map(x=>x.method)||[];
 (async()=>{
@@ -31,7 +31,12 @@ const methodNames=token=>claims(token).amr?.map(x=>x.method)||[];
   const id=student.id;
   assert.ok(methodNames(a.access_token).includes('password'),'Normal login must carry password AMR');
   ok(await save(a.access_token,id,'before recovery'),'save own work');
-  ok(await progress(a.access_token,id),'complete own module');
+  assert.ok((await progress(a.access_token,id,'module-01')).status>=400,'Module 1 cannot be completed before Orientation');
+  ok(await progress(a.access_token,id,'module-00'),'complete Orientation');
+  ok(await progress(a.access_token,id,'module-01'),'complete Module 1');
+  assert.ok((await progress(a.access_token,id,'module-03')).status>=400,'Module 3 cannot skip Module 2');
+  ok(await progress(a.access_token,id,'module-02'),'complete Module 2');
+  ok(await progress(a.access_token,id,'module-03'),'complete Module 3');
   assert.equal(ok(await rows(b.access_token,id),'other account select').length,0);
   assert.ok((await save(b.access_token,id,'cross-account overwrite')).status>=400);
   const normalRefreshed=ok(await refresh(a.refresh_token),'normal refresh');
