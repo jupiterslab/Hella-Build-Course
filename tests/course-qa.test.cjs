@@ -20,7 +20,7 @@ function browser(page, done) {
   a=browser('module2.html',['module-01']); assert.equal(await a.run('requireAuth()'),null); assert.match(a.redirects[0],/orientation.html/);
   a=browser('module2.html',['module-00','module-01']); assert.ok(await a.run('requireAuth()'));
   assert.equal(await a.run("hbResumeDestination('test')"),'module2.html');
-  const b=browser('module1.html',[]); a.recover(); b.listeners.storage({key:'hella-build:recovery-pending',newValue:'1'});
+  const b=browser('module1.html',['module-00']); a.recover(); b.listeners.storage({key:'hella-build:recovery-pending',newValue:'1'});
   assert.match(b.redirects[0],/reset-password.html/); assert.equal(await b.run('requireAuth()'),null);
   a.run('hbClearRecoveryPending()');
   assert.ok(await b.run('requireAuth()'));
