@@ -169,6 +169,7 @@ test('worksheet draft survives a temporary Supabase API outage and syncs after r
   expect(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)).data.rows[0].a,key)).toBe('Operations coordinator');
   await page.reload();
   await expect(page.locator('#r1a')).toHaveValue('Operations coordinator');
+  // A restored local-only draft must never be labeled as server-saved.
   await expect(page.locator('#save-txt')).toHaveText('Not synced — keep this tab open',{timeout:10000});
   offline=false;
   await page.evaluate(()=>autosave());

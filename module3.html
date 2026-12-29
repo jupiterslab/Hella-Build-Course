@@ -533,7 +533,7 @@ function populate(saved) {
   });
   refreshWorksheetSummary('final-positioning', buildPositioning, saved.generatedPositioning ?? null);
   updatePreview();
-  if (Object.keys(saved).some(key => saved[key])) setSave('saved');
+  if (Object.keys(saved).some(key => saved[key])) setSave(hbDraftDirty ? 'error' : 'saved');
 }
 
 function checkLockIn() {

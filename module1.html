@@ -1344,7 +1344,7 @@ function populate(saved) {
   if(saved.q2) document.getElementById('dq2').value=saved.q2;
   if(saved.q3) document.getElementById('dq3').value=saved.q3;
   if(saved.primary) { document.getElementById('primary-skill').value=saved.primary; checkLockIn(); }
-  setSave('saved');
+  setSave(hbDraftDirty ? 'error' : 'saved');
 }
 
 function checkLockIn() {

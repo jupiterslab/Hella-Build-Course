@@ -617,7 +617,7 @@ function populate(saved) {
   });
   refreshWorksheetSummary('final-sop', buildDeliverySummary, saved.generatedSop ?? null);
   checkLockIn();
-  if (Object.keys(saved).length) setSave('saved');
+  if (Object.keys(saved).length) setSave(hbDraftDirty ? 'error' : 'saved');
 }
 
 function checkLockIn() {

@@ -633,7 +633,7 @@ function populate(saved, direction) {
   }
   refreshWorksheetSummary('final-offer', buildOffer, saved.generatedOffer ?? null);
   updateContainer();
-  if (Object.keys(saved).length) setSave('saved');
+  if (Object.keys(saved).length) setSave(hbDraftDirty ? 'error' : 'saved');
 }
 
 function checkLockIn() {

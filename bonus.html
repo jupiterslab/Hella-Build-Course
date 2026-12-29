@@ -596,7 +596,7 @@ function collect(){
     'act-1','act-2','act-3','final-commitment'];
   const data={};ids.forEach(id=>{const el=document.getElementById(id);if(el)data[id]=el.value||'';});return data;
 }
-function populate(saved){Object.keys(saved).forEach(key=>{const el=document.getElementById(key);if(el)el.value=saved[key];});if(saved['final-commitment'])checkLockIn();setSave('saved');}
+function populate(saved){Object.keys(saved).forEach(key=>{const el=document.getElementById(key);if(el)el.value=saved[key];});if(saved['final-commitment'])checkLockIn();setSave(hbDraftDirty?'error':'saved');}
 function checkLockIn(){const val=document.getElementById('final-commitment').value.trim();document.getElementById('lockin-warn').style.display='none';document.getElementById('lockin-ok').style.display=val.length>80?'block':'none';}
 async function completeBonus(){
   const commitment=document.getElementById('final-commitment').value.trim();
