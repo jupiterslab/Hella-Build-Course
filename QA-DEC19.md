@@ -30,3 +30,6 @@ The outage test also verifies that a restored local-only draft is not falsely la
 Added a candidate-only restrictive RLS policy and SECURITY DEFINER prerequisite checker for progress writes. Each module completion requires all earlier modules, so direct REST/API writes cannot skip the sequence. The local-auth regression now verifies that Module 1 is rejected before Orientation, Module 3 is rejected before Module 2, and sequential completion succeeds. This SQL remains in the QA-only candidate file; it has not been applied to the inactive hosted project.
 
 The client-side gate now mirrors the server prerequisite chain: Orientation unlocks Module 1, and every subsequent module requires all earlier modules unless that module is already completed. This avoids inconsistent historical completion rows unlocking a later module in the browser while the database correctly rejects completion.
+
+## Resume confirmation
+Resume extraction now stages parsed role/task pairs outside the worksheet. The learner can edit each result and add skills; each role is only written to the saved worksheet after the learner explicitly confirms it. Duplicate roles already in the matrix are skipped. Added a local-authenticated browser test that verifies zero worksheet writes before confirmation, one row after the first confirmation, and both rows only after the second.

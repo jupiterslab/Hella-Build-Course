@@ -53,6 +53,9 @@
   const findSkills = document.getElementById('find-experience-skills');
   let queue = [];
   let activeRow = null;
+  let stagedRoles = [];
+  let stagedIndex = 0;
+  let stagedActive = false;
   let quickSkillTarget = false;
   let skillNoticeTimer;
   let ready = false;
@@ -71,6 +74,7 @@
     edit.textContent = editable ? 'Keep these details' : 'Edit extracted details';
   }
   function reviewRows(numbers) {
+    stagedActive = false;
     queue = [...new Set(numbers)].filter(number => field(number,'a'));
     const target = queue.find(number => !field(number,'c').value.trim());
     worksheet.hidden = !queue.length;
@@ -88,8 +92,36 @@
     status.textContent = work.value.trim() ? 'Name the skills used to do this work.' : 'This role has no tasks listed. Add what you did, then name the skills.';
     refreshCount();
   }
+  function showStagedRole() {
+    const item = stagedRoles[stagedIndex];
+    if (!item) return finishStagedRoles();
+    stagedActive = true;
+    queue = [];
+    activeRow = null;
+    worksheet.hidden = false; form.hidden = false; done.hidden = true;
+    form.reset();
+    role.value = item.role; work.value = item.work; skill.value = '';
+    setEditable(false); edit.hidden = false;
+    progress.textContent = 'Review extracted role ' + (stagedIndex + 1) + ' of ' + stagedRoles.length;
+    status.textContent = 'Check the role and tasks. Edit anything inaccurate, add the skills you confirm, then save this role.';
+    submit.textContent = stagedRoles.length === 1 ? 'Confirm & save this role' : 'Confirm role & continue';
+    manual.disabled = true;
+    refreshCount();
+  }
+  function finishStagedRoles() {
+    stagedActive = false;
+    stagedRoles = []; stagedIndex = 0;
+    manual.disabled = false;
+    const incomplete = filledRows().filter(number => !field(number,'c').value.trim());
+    if (incomplete.length) { reviewRows(incomplete); return; }
+    worksheet.hidden = false; form.hidden = true; done.hidden = false;
+    progress.textContent = '';
+    status.textContent = 'All reviewed roles have been saved. Continue to your skill patterns.';
+    refreshCount();
+  }
   manual.addEventListener('click', () => {
-    if (!ready) return;
+    if (!ready || stagedActive) return;
+    stagedRoles = []; stagedIndex = 0;
     activeRow = null;
     worksheet.hidden = false; form.hidden = false; done.hidden = true;
     form.reset(); setEditable(true); edit.hidden = true;
@@ -133,12 +165,16 @@
   original.addEventListener('toggle',refreshCount);
   document.addEventListener('hella:worksheet-ready', () => { ready = true; manual.disabled = false; reviewRows(filledRows()); });
   document.addEventListener('hella:resume-imported', event => {
-    reviewRows(event.detail.rowIds);
+    const roles = Array.isArray(event.detail?.roles) ? event.detail.roles : [];
+    if (!roles.length) return;
+    stagedRoles = roles;
+    stagedIndex = 0;
+    showStagedRole();
     if (!form.hidden) skill.focus();
   });
   document.addEventListener('hella:resume-loading', event => {
     const loading = event.detail.loading;
-    manual.disabled = loading || !ready;
+    manual.disabled = loading || !ready || stagedActive;
     form.querySelectorAll('input,textarea,button').forEach(control => { control.disabled = loading; });
     upload.classList.toggle('resume-loading',loading);
   });
@@ -147,6 +183,8 @@
     if (!ready || submit.disabled) return;
     const values = [role.value.trim(),work.value.trim(),skill.value.trim()];
     if (values.some(value => !value)) { status.textContent = 'Include the role, tasks, and at least one skill.'; return; }
+    const isStaged = stagedActive;
+    const wasManual = !activeRow;
     let target = activeRow;
     if (!target) {
       const empty = [...matrixBody.querySelectorAll('tr')].find(row => [...row.querySelectorAll('textarea')].every(input => !input.value.trim()));
@@ -158,7 +196,6 @@
     quickSkillTarget = false; window.closeSkillPanel();
     submit.disabled = true;
     status.textContent = 'Saving your skills…';
-    const wasManual = !activeRow;
     // Persist the submitted matrix snapshot before the network attempt.
     // Retrying a failed manual submission must update the same row, not append a duplicate.
     activeRow = target;
@@ -167,7 +204,12 @@
       const result = await window.doSave();
       if (result.error) throw new Error('Saving failed. Your answer is still on this page. Try again.');
       refreshCount();
-      if (!wasManual && queue.includes(target)) { reviewRows(queue); if (!form.hidden) skill.focus(); }
+      if (isStaged) {
+        activeRow = null;
+        stagedIndex++;
+        if (stagedIndex < stagedRoles.length) showStagedRole();
+        else finishStagedRoles();
+      } else if (!wasManual && queue.includes(target)) { reviewRows(queue); if (!form.hidden) skill.focus(); }
       else { activeRow = null; form.reset(); status.textContent = 'Added to your matrix.'; role.focus(); }
     } catch (error) { status.textContent = error.message; }
     finally { submit.disabled = false; }

@@ -1118,32 +1118,23 @@ function loadResumeDocxParser() {
 function importResumeRoles(rows) {
   const normalize = value => value.trim().toLowerCase().replace(/\s+/g, ' ');
   const signature = (role, work) => JSON.stringify([normalize(role), normalize(work)]);
-  const existing = new Map();
+  const existing = new Set();
   for (let n = 1; n <= rowCount; n++) {
     const role = document.getElementById('r' + n + 'a').value;
     const work = document.getElementById('r' + n + 'b').value;
-    if (role.trim()) existing.set(signature(role, work), n);
+    if (role.trim()) existing.add(signature(role, work));
   }
-  const imported = [];
-  let added = 0;
+  const staged = [];
+  let duplicates = 0;
   for (const row of rows) {
     if (!row || typeof row.role !== 'string' || typeof row.function !== 'string' || !row.role.trim()) continue;
     const role = row.role.trim(), work = personalizeFeedback(row.function.trim());
     const key = signature(role, work);
-    let n = existing.get(key);
-    if (!n) {
-      for (let candidate = 1; candidate <= rowCount; candidate++) {
-        if (['a','b','c','d'].every(column => !document.getElementById('r' + candidate + column).value.trim())) { n = candidate; break; }
-      }
-      if (!n) { rowCount++; buildRow(rowCount); n = rowCount; }
-      document.getElementById('r' + n + 'a').value = role;
-      document.getElementById('r' + n + 'b').value = work;
-      existing.set(key,n);
-      added++;
-    }
-    if (!imported.includes(n)) imported.push(n);
+    if (existing.has(key)) { duplicates++; continue; }
+    existing.add(key);
+    staged.push({role,work});
   }
-  return { rowIds:imported, added };
+  return {roles:staged,duplicates};
 }
 
 async function handleResumeUpload(input) {
@@ -1177,14 +1168,16 @@ async function handleResumeUpload(input) {
     }
     if (!Array.isArray(rows) || !rows.length) throw new Error('No work history was found. Try another resume or add your experience manually.');
     const imported = importResumeRoles(rows);
-    if (!imported.rowIds.length) throw new Error('The extracted roles could not be read. Try another file.');
-    statusEl.textContent = 'Saving your roles…';
-    const saved = await doSave();
+    if (!imported.roles.length) {
+      if (imported.duplicates) {
+        statusEl.textContent = 'These roles are already in your matrix. No duplicates were added.';
+        return;
+      }
+      throw new Error('The extracted roles could not be read. Try another file.');
+    }
     document.dispatchEvent(new CustomEvent('hella:resume-imported',{detail:imported}));
-    if (saved.error) throw new Error('Your roles are on screen, but saving failed. Keep this page open and retry the save.');
-    statusEl.textContent = imported.added
-      ? imported.added + (imported.added === 1 ? ' role added. ' : ' roles added. ') + 'Review the tasks below and identify the skills.'
-      : 'These roles are already in your matrix. Your previous work is kept.';
+    statusEl.textContent = imported.roles.length + (imported.roles.length === 1 ? ' role found. ' : ' roles found. ') +
+      'Review each role, edit anything inaccurate, and confirm the skills before it is saved. Your original resume file is not saved to the course.';
   } catch (error) {
     statusEl.dataset.error = 'true';
     statusEl.textContent = error.message || 'The resume could not be read. Try again.';

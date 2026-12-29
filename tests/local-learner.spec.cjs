@@ -178,3 +178,45 @@ test('worksheet draft survives a temporary Supabase API outage and syncs after r
   expect(rows).toHaveLength(1);
   expect(rows[0].data.rows[0].a).toBe('Operations coordinator');
 });
+
+test('resume extraction is staged until each role is reviewed and confirmed',async({page})=>{
+  test.setTimeout(120000);
+  const email='resume-review@example.test', password='Synthetic-resume-password-42!';
+  const user=await apiCall('/auth/v1/admin/users',{method:'POST',body:{email,password,email_confirm:true,user_metadata:{full_name:'Resume QA'}}});
+  await apiCall('/rest/v1/progress',{method:'POST',body:{user_id:user.id,module_id:'module-00',completed:true}});
+  await page.route('**/*',route=>{
+    const url=route.request().url();
+    if(url.startsWith(base+'/')||url.startsWith(api+'/'))return route.continue();
+    if(url.includes('@supabase/supabase-js'))return route.fulfill({contentType:'text/javascript',body:sdk});
+    if(url.includes('jspdf.umd.min.js'))return route.fulfill({contentType:'text/javascript',body:pdf});
+    return route.abort();
+  });
+  await page.route('**/functions/v1/parse-resume',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({rows:[
+    {role:'Operations manager',function:'Designed intake workflows and documented repeatable procedures.'},
+    {role:'Volunteer coordinator',function:'Organized schedules, communicated with volunteers and resolved coverage gaps.'}
+  ]})}));
+  await page.goto(base+'/login.html');
+  await page.locator('#signin-email').fill(email);
+  await page.locator('#signin-password').fill(password);
+  await page.locator('#signin-btn').click();
+  await expect(page).toHaveURL(/module1\.html$/);
+  await page.locator('#resume-file-input').setInputFiles({name:'synthetic-resume.txt',mimeType:'text/plain',buffer:Buffer.from('A sufficiently long synthetic resume with operations and volunteer work history for testing.')});
+  await expect(page.locator('#experience-role')).toHaveValue('Operations manager');
+  await expect(page.locator('#experience-skill')).toHaveValue('');
+  const before=await apiCall('/rest/v1/worksheets?select=worksheet_name,data&user_id=eq.'+user.id+'&worksheet_name=eq.harvest-matrix');
+  expect(before).toHaveLength(0);
+  await page.locator('#experience-skill').fill('Workflow design, Documentation');
+  await page.locator('.resume-review-form button[type=submit]').click();
+  await expect(page.locator('#experience-role')).toHaveValue('Volunteer coordinator');
+  const first=await apiCall('/rest/v1/worksheets?select=worksheet_name,data&user_id=eq.'+user.id+'&worksheet_name=eq.harvest-matrix');
+  expect(first).toHaveLength(1);
+  expect(first[0].data.rows.filter(row=>row.a)).toHaveLength(1);
+  expect(first[0].data.rows[0].c).toBe('Workflow design, Documentation');
+  await page.locator('#experience-skill').fill('Coordination, Communication');
+  await page.locator('.resume-review-form button[type=submit]').click();
+  await expect(page.locator('.resume-review-done')).toBeVisible();
+  const final=await apiCall('/rest/v1/worksheets?select=worksheet_name,data&user_id=eq.'+user.id+'&worksheet_name=eq.harvest-matrix');
+  expect(final).toHaveLength(1);
+  expect(final[0].data.rows.filter(row=>row.a)).toHaveLength(2);
+  expect(final[0].data.rows[1].c).toBe('Coordination, Communication');
+});
