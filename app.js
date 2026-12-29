@@ -177,7 +177,7 @@ async function hbEnterCoursePage(session) {
     hbDraftPreferenceControl(hbActiveUser,page);
     return true;
   } catch (_) {
-    alert('Could not check your course progress. Check your connection and reload this page.');
+    alert('The course could not verify your progress because its service is unavailable. Your saved work has not been changed. Keep this page open and try again when the connection returns.');
     return false;
   }
 }
@@ -442,7 +442,10 @@ function saveWorksheet(worksheetName, data) {
   const previous = hbWorksheetWrites.get(worksheetName) || Promise.resolve();
   const next = previous.then(async () => {
     const user = await getUser();
-    if (!user || hbRecoveryPending() || (expectedUser && user.id !== expectedUser)) return { error: 'Sign in again before saving' };
+    if (!user || hbRecoveryPending() || (expectedUser && user.id !== expectedUser)) {
+      if (expectedUser && !hbRecoveryPending() && HB_DRAFT_WORKSHEETS[hbPage()] === worksheetName) hbCacheCurrentDraft();
+      return { error: 'Sign in again before saving' };
+    }
     const result = await sb.from('worksheets').upsert({
       user_id: user.id,
       worksheet_name: worksheetName,
@@ -450,23 +453,29 @@ function saveWorksheet(worksheetName, data) {
       updated_at: new Date().toISOString()
     }, { onConflict: 'user_id,worksheet_name' });
     if (!result.error) hbAcknowledgeDraft(user.id,worksheetName,data);
+    else if (HB_DRAFT_WORKSHEETS[hbPage()] === worksheetName) hbCacheCurrentDraft();
     return result;
-  }).catch(error => ({ error }));
+  }).catch(error => {
+    if (expectedUser && !hbRecoveryPending() && HB_DRAFT_WORKSHEETS[hbPage()] === worksheetName) hbCacheCurrentDraft();
+    return { error };
+  });
   hbWorksheetWrites.set(worksheetName, next);
   return next;
 }
 
 // Load worksheet data
 async function loadWorksheet(worksheetName) {
-  const user = await getUser();
-  if (!user) return null;
+  // requireAuth already established this user for the page. Reuse that identity
+  // so a temporary Auth API outage does not hide an available local draft.
+  const userId = hbActiveUser || (await getUser())?.id;
+  if (!userId) return null;
   const { data, error } = await sb
     .from('worksheets')
     .select('data,updated_at')
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .eq('worksheet_name', worksheetName)
     .maybeSingle();
-  const draft = HB_DRAFT_WORKSHEETS[hbPage()] === worksheetName ? hbReadDraft(user.id,worksheetName) : null;
+  const draft = HB_DRAFT_WORKSHEETS[hbPage()] === worksheetName ? hbReadDraft(userId,worksheetName) : null;
   if (draft && (error || !data || draft.at >= Date.parse(data.updated_at))) {
     hbDraftDirty = true;
     hbDraftMemory = draft;
@@ -474,7 +483,7 @@ async function loadWorksheet(worksheetName) {
     return draft.data;
   }
   if (error) { alert('Could not load your saved work. Reload before editing.'); throw error; }
-  if (draft) hbClearStoredDraft(hbDraftKey(user.id,worksheetName),item=>(item.at||0)<=draft.at);
+  if (draft) hbClearStoredDraft(hbDraftKey(userId,worksheetName),item=>(item.at||0)<=draft.at);
   return data ? data.data : null;
 }
 

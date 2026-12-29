@@ -590,7 +590,7 @@ function setSave(s) {
   dot.className = 'save-dot';
   if (s === 'saving') { dot.classList.add('saving'); txt.textContent = 'Saving...'; }
   else if (s === 'saved') { dot.classList.add('saved'); txt.textContent = 'Saved ✓'; }
-  else { txt.textContent = 'Error — check connection'; }
+  else { txt.textContent = 'Not synced — keep this tab open'; }
 }
 
 function collect() {

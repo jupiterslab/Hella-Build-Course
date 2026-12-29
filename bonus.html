@@ -587,7 +587,7 @@ function updateClientMath(clearInvalid = true) {
 }
 function autosave(){clearTimeout(saveTimer);setSave('saving'); hbCacheCurrentDraft(); queueMicrotask(hbCacheCurrentDraft);saveTimer=setTimeout(doSave,1400);}
 async function doSave(){const{error}=await saveWorksheet('revenue-roadmap',collect());setSave(error?'error':'saved'); return { error };}
-function setSave(s){const dot=document.getElementById('save-dot');const txt=document.getElementById('save-txt');dot.className='save-dot';if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}else{txt.textContent='Error';}}
+function setSave(s){const dot=document.getElementById('save-dot');const txt=document.getElementById('save-txt');dot.className='save-dot';if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}else{txt.textContent='Not synced — keep this tab open';}}
 function collect(){
   const ids=['inc-baseline-mo','inc-baseline-yr','inc-baseline-clients','inc-real-mo','inc-real-yr','inc-real-clients','inc-stretch-mo','inc-stretch-yr','inc-stretch-clients',
     'math-price','math-clients','math-revenue','d1-focus','d1-actions','d1-win','d2-focus','d2-actions','d2-win','d3-focus','d3-actions','d3-win',

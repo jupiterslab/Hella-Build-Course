@@ -3,13 +3,13 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const script = new vm.Script(fs.readFileSync('app.js','utf8'));
 const sessionStore = new Map();
-let fail=false, writes=[], signouts=0, alerts=[], user='test-user';
+let fail=false, authOffline=false, readFail=false, writes=[], signouts=0, alerts=[], user='test-user';
 const dataStore = new Map();
 const sb = {
   auth: {
     onAuthStateChange:()=>{},
     getSession:async()=>({data:{session:{user:{id:user}}}}),
-    getUser:async()=>({data:{user:{id:user}}}),
+    getUser:async()=>authOffline?({data:{user:null},error:new Error('Network request failed')}):({data:{user:{id:user}},error:null}),
     signOut:async()=>{signouts++;return {error:null};}
   },
   from:(table)=>({
@@ -19,7 +19,7 @@ const sb = {
       dataStore.set(row.user_id+':'+row.worksheet_name,{data:row.data,updated_at:row.updated_at});
       return {error:null};
     },
-    select:()=>({eq:(column,value)=>({eq:(col,name)=>table==='progress'?Promise.resolve({data:[{module_id:'module-01'}]}):{maybeSingle:async()=>({data:dataStore.get(value+':'+name)||null,error:null})}})})
+    select:()=>({eq:(column,value)=>({eq:(col,name)=>table==='progress'?Promise.resolve({data:[{module_id:'module-01'}]}):{maybeSingle:async()=>readFail?({data:null,error:new Error('Network request failed')}):({data:dataStore.get(value+':'+name)||null,error:null})}})})
   })
 };
 const storage={getItem:k=>sessionStore.get(k)||null,setItem:(k,v)=>sessionStore.set(k,v),removeItem:k=>sessionStore.delete(k)};
@@ -59,5 +59,20 @@ function browser(page){
   await c.run('signOut()');
   assert.equal(signouts,1);
   assert.match(c.window.location.href,/login.html/);
-  console.log('PASS: failed draft sync blocks sign-out, same-tab restore, successful sync clears cache, special worksheet flush');
+  let d=browser('module1.html');
+  await d.run('requireAuth()');
+  d.run("function collect(){return {answer:'Auth service outage'}}; async function doSave(){return saveWorksheet('harvest-matrix',collect())}");
+  d.run('hbCacheCurrentDraft()');
+  authOffline=true;
+  const authFailure=await d.run("saveWorksheet('harvest-matrix',{answer:'Auth service outage'})");
+  assert.ok(authFailure.error);
+  assert.equal(d.run('hbDraftDirty'),true);
+  const draftKey='hella-build:draft:v1:test-user:harvest-matrix';
+  assert.equal(JSON.parse(sessionStore.get(draftKey)).data.answer,'Auth service outage');
+  readFail=true;
+  assert.equal((await d.run("loadWorksheet('harvest-matrix')")).answer,'Auth service outage');
+  readFail=false;authOffline=false;fail=false;
+  assert.equal(await d.run('hbFlushCurrentDraft()'),true);
+  assert.equal(d.run('hbDraftDirty'),false);
+  console.log('PASS: offline worksheet sync blocks sign-out, same-tab restore, auth-outage caching, API-outage recovery, and retry sync');
 })().catch(e=>{console.error(e);process.exitCode=1});

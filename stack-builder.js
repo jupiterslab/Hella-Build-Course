@@ -130,7 +130,7 @@ async function openStackBuilder(userId) {
       return !unsaved;
     } catch {
       if (version === revision) {
-        status.textContent = 'Your draft could not sync. Try again.';
+        status.textContent = 'Not synced. Your draft is on this tab; keep it open and retry.';
         retry.hidden = false;
         retry.onclick = () => saveDraft(revision);
       }
@@ -191,7 +191,7 @@ async function openStackBuilder(userId) {
       renderModuleCompletion('module-02');
       status.textContent='Stack saved. Module 2 complete.';
       byId('next-btn').focus();
-    } catch { status.textContent='Could not finish saving. Try again.'; }
+    } catch { status.textContent='Not synced. Your draft is on this tab; keep it open and retry.'; }
     finally {byId('stack-details').disabled=false;lead.disabled=support.disabled=false;}
   };
 }

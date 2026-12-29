@@ -141,3 +141,39 @@ test('authenticated learner journey: orientation to portfolio, real saves, resum
   await expect(page.locator('#audience')).toHaveValue('Independent founders');
   await expect(page.locator('#next-btn')).toHaveAttribute('href','module3.html');
 });
+
+test('worksheet draft survives a temporary Supabase API outage and syncs after recovery',async({page})=>{
+  test.setTimeout(90000);
+  const email='offline-recovery@example.test', password='Synthetic-offline-password-42!';
+  const user=await apiCall('/auth/v1/admin/users',{method:'POST',body:{email,password,email_confirm:true,user_metadata:{full_name:'Offline QA'}}});
+  await apiCall('/rest/v1/progress',{method:'POST',body:{user_id:user.id,module_id:'module-00',completed:true}});
+  await page.route('**/*',route=>{
+    const url=route.request().url();
+    if(url.startsWith(base+'/')||url.startsWith(api+'/'))return route.continue();
+    if(url.includes('@supabase/supabase-js'))return route.fulfill({contentType:'text/javascript',body:sdk});
+    if(url.includes('jspdf.umd.min.js'))return route.fulfill({contentType:'text/javascript',body:pdf});
+    return route.abort();
+  });
+  let offline=true;
+  await page.route('**/rest/v1/worksheets*',route=>offline?route.abort():route.continue());
+  await page.goto(base+'/login.html');
+  await page.locator('#signin-email').fill(email);
+  await page.locator('#signin-password').fill(password);
+  await page.locator('#signin-btn').click();
+  await expect(page).toHaveURL(/module1\.html$/);
+  await page.locator('.matrix-details > summary').click();
+  await page.locator('#r1a').fill('Operations coordinator');
+  await page.locator('#r1c').fill('Documentation, Systems analysis');
+  await expect(page.locator('#save-txt')).toHaveText('Not synced — keep this tab open',{timeout:15000});
+  const key='hella-build:draft:v1:'+user.id+':harvest-matrix';
+  expect(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)).data.rows[0].a,key)).toBe('Operations coordinator');
+  await page.reload();
+  await expect(page.locator('#r1a')).toHaveValue('Operations coordinator');
+  await expect(page.locator('#save-txt')).toHaveText('Not synced — keep this tab open',{timeout:10000});
+  offline=false;
+  await page.evaluate(()=>autosave());
+  await expect(page.locator('#save-txt')).toHaveText('Saved ✓',{timeout:15000});
+  const rows=await apiCall('/rest/v1/worksheets?select=worksheet_name,data&user_id=eq.'+user.id+'&worksheet_name=eq.harvest-matrix');
+  expect(rows).toHaveLength(1);
+  expect(rows[0].data.rows[0].a).toBe('Operations coordinator');
+});
