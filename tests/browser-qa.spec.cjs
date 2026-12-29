@@ -100,7 +100,7 @@ test('real DOM: failed autosave blocks Back, refresh restores draft, retry syncs
   await page.evaluate(()=>localStorage.setItem('hb-test:fail-writes','true'));
   await page.locator('#audience').fill('Unsynced audience');
   await page.locator('.btn-back').click();
-  await expect(page.locator('#stack-status')).toContainText('could not sync');
+  await expect(page.locator('#stack-status')).toContainText('Not synced');
   await expect(page).toHaveURL(/module2\.html$/);
   page.on('dialog',dialog=>dialog.accept());
   await page.reload();
