@@ -151,8 +151,10 @@ let hbActiveUser = null;
 const hbPage = () => window.location.pathname.split('/').pop();
 function hbCanEnter(page, completed) {
   const i = HB_COURSE_PAGES.indexOf(page);
-  return i < 2 || completed.includes('module-' + HB_COURSE_MODULES[i]) ||
-    completed.includes('module-' + HB_COURSE_MODULES[i-1]);
+  if (i < 0) return true;
+  if (i === 0) return true;
+  if (completed.includes('module-' + HB_COURSE_MODULES[i])) return true;
+  return HB_COURSE_MODULES.slice(0,i).every(id => completed.includes('module-' + id));
 }
 function hbFirstAvailable(completed) {
   return HB_COURSE_PAGES.find((page,i) => hbCanEnter(page,completed) && !completed.includes('module-'+HB_COURSE_MODULES[i])) || 'bonus.html';
@@ -213,7 +215,7 @@ function renderCourseProgress(completed) {
     let item = items[index];
     if (!item) return;
     const finished = done.has(`module-${id}`);
-    const unlocked = index < 2 || finished || done.has(`module-${HB_COURSE_MODULES[index - 1]}`);
+    const unlocked = index === 0 || finished || HB_COURSE_MODULES.slice(0,index).every(id => done.has('module-' + id));
     if (unlocked && item.tagName !== 'A') {
       const link = document.createElement('a');
       link.className = item.className;

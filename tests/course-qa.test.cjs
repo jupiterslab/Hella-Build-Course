@@ -17,14 +17,18 @@ function browser(page, done) {
 }
 (async()=>{
   let a=browser('module2.html',[]); assert.equal(await a.run('requireAuth()'),null); assert.match(a.redirects[0],/orientation.html/);
-  a=browser('module2.html',['module-01']); assert.ok(await a.run('requireAuth()'));
+  a=browser('module2.html',['module-01']); assert.equal(await a.run('requireAuth()'),null); assert.match(a.redirects[0],/orientation.html/);
+  a=browser('module2.html',['module-00','module-01']); assert.ok(await a.run('requireAuth()'));
   assert.equal(await a.run("hbResumeDestination('test')"),'module2.html');
   const b=browser('module1.html',[]); a.recover(); b.listeners.storage({key:'hella-build:recovery-pending',newValue:'1'});
   assert.match(b.redirects[0],/reset-password.html/); assert.equal(await b.run('requireAuth()'),null);
   a.run('hbClearRecoveryPending()');
   assert.ok(await b.run('requireAuth()'));
-  assert.equal(a.run("hbCanEnter('module1.html',[])"),true);
+  assert.equal(a.run("hbCanEnter('orientation.html',[])"),true);
+  assert.equal(a.run("hbCanEnter('module1.html',[])"),false);
+  assert.equal(a.run("hbCanEnter('module1.html',['module-00'])"),true);
   assert.equal(a.run("hbCanEnter('module4.html',['module-02'])"),false);
-  assert.equal(a.run("hbCanEnter('module4.html',['module-03'])"),true);
+  assert.equal(a.run("hbCanEnter('module4.html',['module-03'])"),false);
+  assert.equal(a.run("hbCanEnter('module4.html',['module-00','module-01','module-02','module-03'])"),true);
   console.log('PASS: prerequisite checks, resume destination and cross-tab recovery routing');
 })().catch(e=>{console.error(e);process.exitCode=1});
