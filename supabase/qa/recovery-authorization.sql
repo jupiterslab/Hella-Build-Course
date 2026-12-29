@@ -19,7 +19,7 @@ grant execute on function hella_private.password_session() to authenticated;
 -- The SECURITY DEFINER helper reads only this user's prerequisite rows and
 -- avoids recursive RLS evaluation while the progress policy is checked.
 create or replace function hella_private.can_complete_module(p_user_id uuid,p_module_id text)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $fn$
   select coalesce(p_user_id=auth.uid() and case p_module_id
     when 'module-00' then true
     when 'module-01' then exists(select 1 from public.progress p where p.user_id=p_user_id and p.module_id='module-00' and p.completed)
@@ -51,7 +51,7 @@ returns boolean language sql stable security definer set search_path='' as $
       and exists(select 1 from public.progress p where p.user_id=p_user_id and p.module_id='module-05' and p.completed)
       and exists(select 1 from public.progress p where p.user_id=p_user_id and p.module_id='module-06' and p.completed)
     else false end,false);
-$;
+$fn$;
 revoke all on function hella_private.can_complete_module(uuid,text) from public, anon;
 grant execute on function hella_private.can_complete_module(uuid,text) to authenticated;
 drop policy if exists "Course progression prerequisites" on public.progress;
