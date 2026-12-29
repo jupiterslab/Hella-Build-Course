@@ -104,7 +104,7 @@
     setEditable(false); edit.hidden = false;
     progress.textContent = 'Review extracted role ' + (stagedIndex + 1) + ' of ' + stagedRoles.length;
     status.textContent = 'Check the role and tasks. Edit anything inaccurate, add the skills you confirm, then save this role.';
-    submit.textContent = stagedRoles.length === 1 ? 'Confirm & save this role' : 'Confirm role & continue';
+    submit.textContent = stagedIndex === stagedRoles.length - 1 ? 'Confirm & save final role' : 'Confirm role & continue';
     manual.disabled = true;
     refreshCount();
   }
