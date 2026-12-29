@@ -32,7 +32,8 @@ async function apiCall(url,{token=service,method='GET',body}={}){
   const target=new URL(url,api);if(target.origin!==api)throw Error('Non-local request');
   const response=await fetch(target,{method,headers:{apikey:service,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   if(!response.ok)throw Error('Local API '+response.status+' '+target.pathname);
-  return response.json();
+  const raw=await response.text();
+  return raw ? JSON.parse(raw) : null;
 }
 test('authenticated learner journey: orientation to portfolio, real saves, resume, mobile and certificate',async({page})=>{
   test.setTimeout(180000);
