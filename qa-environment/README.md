@@ -27,3 +27,9 @@ Run the workflow from the existing `qa/student-flow-dec19` work branch by pushin
 ## Release gate
 
 Do not mark Hella Build ready for the official walkthrough until the current commit has successful workflow runs, the results have been reviewed, security findings are resolved or explicitly accepted, and hosted learner behavior has been verified without touching production learner data.
+
+## December 30 QA checkpoint
+
+- Independent checks on the prior QA head passed all 21 JavaScript syntax checks, 150 local HTML/JS/CSS references, the recovery routing suite, progression/resume suite, draft-flush suite, and the empty-response regression check for the local test helper.
+- The repository owner reported completing the GitHub account verification step after the prior Actions startup failure. This documentation-only commit requests a fresh workflow run to verify that the account-level gate has cleared.
+- Full browser and disposable authenticated testing remain required before release. No application code, production SQL, deployed functions, or live learner data is changed by this checkpoint.
