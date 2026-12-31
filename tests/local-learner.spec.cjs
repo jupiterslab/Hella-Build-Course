@@ -162,13 +162,22 @@ test('worksheet draft survives a temporary Supabase API outage and syncs after r
   await page.locator('#signin-password').fill(password);
   await page.locator('#signin-btn').click();
   await expect(page).toHaveURL(/module1\.html$/);
-  await page.locator('.matrix-details > summary').click();
-  await page.locator('#r1a').fill('Operations coordinator');
-  await page.locator('#r1c').fill('Documentation, Systems analysis');
+  // The matrix is intentionally hidden until a learner starts adding experience.
+  const manual=page.getByRole('button',{name:'Add experience manually',exact:true});
+  await expect(manual).toBeEnabled();
+  await manual.click();
+  await expect(page.locator('.resume-review-form')).toBeVisible();
+  await page.locator('#experience-role').fill('Operations coordinator');
+  await page.locator('#experience-work').fill('Documented intake workflows and tracked operations.');
+  await page.locator('#experience-skill').fill('Documentation, Systems analysis');
+  await page.getByRole('button',{name:'Add to matrix',exact:true}).click();
   await expect(page.locator('#save-txt')).toHaveText('Not synced — keep this tab open',{timeout:15000});
   const key='hella-build:draft:v1:'+user.id+':harvest-matrix';
   expect(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)).data.rows[0].a,key)).toBe('Operations coordinator');
   await page.reload();
+  await expect(page.locator('.matrix-details > summary')).toBeVisible();
+  await page.locator('.matrix-details > summary').click();
+  await expect(page.locator('#r1a')).toBeVisible();
   await expect(page.locator('#r1a')).toHaveValue('Operations coordinator');
   // A restored local-only draft must never be labeled as server-saved.
   await expect(page.locator('#save-txt')).toHaveText('Not synced — keep this tab open',{timeout:10000});
@@ -201,8 +210,14 @@ test('resume extraction is staged until each role is reviewed and confirmed',asy
   await page.locator('#signin-password').fill(password);
   await page.locator('#signin-btn').click();
   await expect(page).toHaveURL(/module1\.html$/);
+  // setInputFiles can bypass the disabled input; wait for worksheet initialization first.
+  await expect(page.locator('#resume-file-input')).toBeEnabled();
+  await expect(page.locator('.manual-experience')).toBeEnabled();
   await page.locator('#resume-file-input').setInputFiles({name:'synthetic-resume.txt',mimeType:'text/plain',buffer:Buffer.from('A sufficiently long synthetic resume with operations and volunteer work history for testing.')});
+  await expect(page.locator('.resume-review-form')).toBeVisible();
   await expect(page.locator('#experience-role')).toHaveValue('Operations manager');
+  await expect(page.locator('#experience-skill')).toBeVisible();
+  await expect(page.locator('#experience-skill')).toBeEnabled();
   await expect(page.locator('#experience-skill')).toHaveValue('');
   const before=await apiCall('/rest/v1/worksheets?select=worksheet_name,data&user_id=eq.'+user.id+'&worksheet_name=eq.harvest-matrix');
   expect(before).toHaveLength(0);
