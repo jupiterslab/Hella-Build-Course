@@ -155,7 +155,9 @@ test('worksheet draft survives a temporary Supabase API outage and syncs after r
     if(url.includes('jspdf.umd.min.js'))return route.fulfill({contentType:'text/javascript',body:pdf});
     return route.abort();
   });
-  let offline=true;
+  // Load the initial worksheet successfully before simulating a write outage.
+  // A failed initial read without a cached draft must remain fail-closed.
+  let offline=false;
   await page.route('**/rest/v1/worksheets*',route=>offline?route.abort():route.continue());
   await page.goto(base+'/login.html');
   await page.locator('#signin-email').fill(email);
@@ -165,6 +167,7 @@ test('worksheet draft survives a temporary Supabase API outage and syncs after r
   // The matrix is intentionally hidden until a learner starts adding experience.
   const manual=page.getByRole('button',{name:'Add experience manually',exact:true});
   await expect(manual).toBeEnabled();
+  offline=true;
   await manual.click();
   await expect(page.locator('.resume-review-form')).toBeVisible();
   await page.locator('#experience-role').fill('Operations coordinator');
