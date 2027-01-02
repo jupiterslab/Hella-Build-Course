@@ -35,7 +35,9 @@
     finally { button.disabled = false; }
   }
   async function authenticate() {
+    if (hbRecoveryPending() || hbIsRecoveryLink()) { hbRouteToReset(); return false; }
     const { data, error } = await sb.auth.getUser();
+    if (hbRecoveryPending() || hbIsRecoveryLink()) { hbRouteToReset(); return false; }
     if (error || !data.user) return false;
     role = await rpc('hella_my_role');
     if (!role) { $('admin-dashboard').hidden = true; $('admin-access').hidden = false; throw new Error('Your account has no staff access. An owner can add your account from Team.'); }

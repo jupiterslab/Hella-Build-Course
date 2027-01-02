@@ -6,7 +6,7 @@
 <title>Module 06: Scope &amp; Capacity — Hella Build</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=course-qa-1" type="text/javascript"></script>
+<script src="app.js?v=course-qa-3" type="text/javascript"></script>
 <style>
 :root{--navy:#202328;--navy2:#F3F4F5;--gold:#715397;--gold2:#B494D8;--cyan:#715397;--white:#FFFFFF;--off:#F3F4F5;--text:#202328;--muted:#666B73;--border:rgba(32,35,40,0.1);--gold-border:rgba(180,148,216,0.3);}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
@@ -409,13 +409,13 @@ function autosave(refresh = true) {
     checkLockIn();
   }
   clearTimeout(saveTimer);
-  setSave('saving');
+  setSave('saving'); hbCacheCurrentDraft(); queueMicrotask(hbCacheCurrentDraft);
   saveTimer = setTimeout(doSave, 1400);
 }
 async function doSave(){const{error}=await saveWorksheet('scope-protection-toolkit',collect());setSave(error?'error':'saved'); return { error };}
-function setSave(s){const dot=document.getElementById('save-dot');const txt=document.getElementById('save-txt');dot.className='save-dot';if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}else{txt.textContent='Error — check connection';}}
+function setSave(s){const dot=document.getElementById('save-dot');const txt=document.getElementById('save-txt');dot.className='save-dot';if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}else{txt.textContent='Not synced — keep this tab open';}}
 function collect(){const ids=['sa-scope','sa-excluded','sa-client-resp','sa-revisions','sa-payment','sa-cancel','scr1-sit','scr1-script','scr2-sit','scr2-script','scr3-sit','scr3-script','cr-1','cr-2','cr-3','cr-4','cr-5','aud-need','aud-gen','aud-cap','aud-unsust','aud-changes','aud-vision','final-agreement'];const data={};ids.forEach(id=>{const el=document.getElementById(id);if(el)data[id]=el.value||'';});data.generatedAgreement=document.getElementById('final-agreement').dataset.generated||'';return data;}
-function populate(saved){Object.keys(saved).forEach(key=>{const el=document.getElementById(key);if(el)el.value=saved[key];});refreshWorksheetSummary('final-agreement', buildAgreement, saved.generatedAgreement ?? null);checkLockIn();if(saved['final-agreement'])setSave('saved');}
+function populate(saved){Object.keys(saved).forEach(key=>{const el=document.getElementById(key);if(el)el.value=saved[key];});refreshWorksheetSummary('final-agreement', buildAgreement, saved.generatedAgreement ?? null);checkLockIn();if(saved['final-agreement'])setSave(hbDraftDirty?'error':'saved');}
 function checkLockIn(){const val=document.getElementById('final-agreement').value.trim();document.getElementById('lockin-warn').style.display='none';document.getElementById('lockin-ok').style.display=val.length>80?'block':'none';}
 async function completeModule(){
   const agreement=document.getElementById('final-agreement').value.trim();

@@ -6,7 +6,7 @@
 <title>Module 03: Direction — Hella Build</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=course-qa-1" type="text/javascript"></script>
+<script src="app.js?v=course-qa-3" type="text/javascript"></script>
 <style>
 :root{
   --navy:#202328;--navy2:#F3F4F5;
@@ -495,7 +495,7 @@ function updatePreview() {
 
 function autosave() {
   clearTimeout(saveTimer);
-  setSave('saving');
+  setSave('saving'); hbCacheCurrentDraft(); queueMicrotask(hbCacheCurrentDraft);
   saveTimer = setTimeout(doSave, 1400);
 }
 
@@ -511,7 +511,7 @@ function setSave(s) {
   dot.className = 'save-dot';
   if (s === 'saving') { dot.classList.add('saving'); txt.textContent = 'Saving...'; }
   else if (s === 'saved') { dot.classList.add('saved'); txt.textContent = 'Saved ✓'; }
-  else { txt.textContent = 'Error — check connection'; }
+  else { txt.textContent = 'Not synced — keep this tab open'; }
 }
 
 function collect() {
@@ -533,7 +533,7 @@ function populate(saved) {
   });
   refreshWorksheetSummary('final-positioning', buildPositioning, saved.generatedPositioning ?? null);
   updatePreview();
-  if (Object.keys(saved).some(key => saved[key])) setSave('saved');
+  if (Object.keys(saved).some(key => saved[key])) setSave(hbDraftDirty ? 'error' : 'saved');
 }
 
 function checkLockIn() {

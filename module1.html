@@ -6,7 +6,7 @@
 <title>Module 01: Skill Clarity — Hella Build Terminal</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=course-qa-1" type="text/javascript"></script>
+<script src="app.js?v=course-qa-3" type="text/javascript"></script>
 <style>
 :root{
   --navy:#202328;--navy2:#F3F4F5;
@@ -232,7 +232,7 @@ nav{position:sticky;top:0;z-index:200;background:rgba(245,243,238,.9);backdrop-f
 <link rel="stylesheet" href="workspace.css">
 <link rel="stylesheet" href="ship.css?v=4">
 <script src="ship.js?v=3" defer></script>
-<script src="harvest.js?v=1" defer></script>
+<script src="harvest.js?v=2" defer></script>
 <link rel="stylesheet" href="learner-experience.css?v=1">
 <style>
 #resume-status[data-loading] {
@@ -1118,32 +1118,23 @@ function loadResumeDocxParser() {
 function importResumeRoles(rows) {
   const normalize = value => value.trim().toLowerCase().replace(/\s+/g, ' ');
   const signature = (role, work) => JSON.stringify([normalize(role), normalize(work)]);
-  const existing = new Map();
+  const existing = new Set();
   for (let n = 1; n <= rowCount; n++) {
     const role = document.getElementById('r' + n + 'a').value;
     const work = document.getElementById('r' + n + 'b').value;
-    if (role.trim()) existing.set(signature(role, work), n);
+    if (role.trim()) existing.add(signature(role, work));
   }
-  const imported = [];
-  let added = 0;
+  const staged = [];
+  let duplicates = 0;
   for (const row of rows) {
     if (!row || typeof row.role !== 'string' || typeof row.function !== 'string' || !row.role.trim()) continue;
     const role = row.role.trim(), work = personalizeFeedback(row.function.trim());
     const key = signature(role, work);
-    let n = existing.get(key);
-    if (!n) {
-      for (let candidate = 1; candidate <= rowCount; candidate++) {
-        if (['a','b','c','d'].every(column => !document.getElementById('r' + candidate + column).value.trim())) { n = candidate; break; }
-      }
-      if (!n) { rowCount++; buildRow(rowCount); n = rowCount; }
-      document.getElementById('r' + n + 'a').value = role;
-      document.getElementById('r' + n + 'b').value = work;
-      existing.set(key,n);
-      added++;
-    }
-    if (!imported.includes(n)) imported.push(n);
+    if (existing.has(key)) { duplicates++; continue; }
+    existing.add(key);
+    staged.push({role,work});
   }
-  return { rowIds:imported, added };
+  return {roles:staged,duplicates};
 }
 
 async function handleResumeUpload(input) {
@@ -1177,14 +1168,16 @@ async function handleResumeUpload(input) {
     }
     if (!Array.isArray(rows) || !rows.length) throw new Error('No work history was found. Try another resume or add your experience manually.');
     const imported = importResumeRoles(rows);
-    if (!imported.rowIds.length) throw new Error('The extracted roles could not be read. Try another file.');
-    statusEl.textContent = 'Saving your roles…';
-    const saved = await doSave();
+    if (!imported.roles.length) {
+      if (imported.duplicates) {
+        statusEl.textContent = 'These roles are already in your matrix. No duplicates were added.';
+        return;
+      }
+      throw new Error('The extracted roles could not be read. Try another file.');
+    }
     document.dispatchEvent(new CustomEvent('hella:resume-imported',{detail:imported}));
-    if (saved.error) throw new Error('Your roles are on screen, but saving failed. Keep this page open and retry the save.');
-    statusEl.textContent = imported.added
-      ? imported.added + (imported.added === 1 ? ' role added. ' : ' roles added. ') + 'Review the tasks below and identify the skills.'
-      : 'These roles are already in your matrix. Your previous work is kept.';
+    statusEl.textContent = imported.roles.length + (imported.roles.length === 1 ? ' role found. ' : ' roles found. ') +
+      'Review each role, edit anything inaccurate, and confirm the skills before it is saved. Your original resume file is not saved to the course.';
   } catch (error) {
     statusEl.dataset.error = 'true';
     statusEl.textContent = error.message || 'The resume could not be read. Try again.';
@@ -1294,7 +1287,7 @@ async function analyzePatterns() {
 
 function autosave() {
   clearTimeout(saveTimer);
-  setSave('saving');
+  setSave('saving'); hbCacheCurrentDraft(); queueMicrotask(hbCacheCurrentDraft);
   saveTimer = setTimeout(doSave, 1400);
 }
 
@@ -1316,7 +1309,7 @@ function setSave(s) {
   dot.className='save-dot';
   if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}
   else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}
-  else{txt.textContent='Error — check connection';}
+  else{txt.textContent='Not synced — keep this tab open';}
 }
 
 function collect() {
@@ -1344,7 +1337,7 @@ function populate(saved) {
   if(saved.q2) document.getElementById('dq2').value=saved.q2;
   if(saved.q3) document.getElementById('dq3').value=saved.q3;
   if(saved.primary) { document.getElementById('primary-skill').value=saved.primary; checkLockIn(); }
-  setSave('saved');
+  setSave(hbDraftDirty ? 'error' : 'saved');
 }
 
 function checkLockIn() {
@@ -1364,6 +1357,15 @@ async function completeModule() {
     a.className='alert-msg alert-err show';
     return;
   }
+  // Module 2 requires two distinct skills. Use the same normalization as its stack builder.
+  const skills = new Set([primary,...collect().rows.flatMap(row=>row.c.split(/[,;+\n]/))].map(value=>value.trim().toLowerCase()).filter(Boolean));
+  if (skills.size < 2) {
+    const a=document.getElementById('alert-complete');
+    a.textContent='Add at least two different skills in your Harvest Matrix before continuing to Module 2.';
+    a.className='alert-msg alert-err show';
+    return;
+  }
+  clearTimeout(saveTimer);
   const btn=document.getElementById('complete-btn');
   btn.innerHTML='<span style="display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid rgba(180,148,216,.3);border-top-color:var(--gold);animation:spin .7s linear infinite;"></span> Saving...';
   btn.disabled=true;

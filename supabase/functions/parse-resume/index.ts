@@ -42,6 +42,20 @@ export async function handleRequest(req: Request): Promise<Response> {
     if (!auth.ok) return reply(401,{error:'Your session expired. Sign in and try again.'});
     const user = await auth.json();
     if (!user.id) return reply(401,{error:'Sign in to upload your resume.'});
+    // The /auth/v1/user call above verifies this exact bearer token. Only then inspect
+    // its signed claims; a recovery-only token cannot invoke resume extraction.
+    let claims;
+    try {
+      const part = authorization.slice(7).split('.')[1];
+      const base64 = part.replace(/-/g,'+').replace(/_/g,'/');
+      claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length/4)*4,'=')));
+    } catch { return reply(401,{error:'Sign in again to upload your resume.'}); }
+    const methods = Array.isArray(claims?.amr) ? claims.amr.map((entry:{method?:string})=>entry?.method) : [];
+    if (claims?.sub !== user.id || claims?.is_anonymous === true ||
+        !methods.includes('password') || methods.includes('recovery')) {
+      return reply(403,{error:'Finish account recovery and sign in with your password before uploading a resume.'});
+    }
+
 
     if (Number(req.headers.get('Content-Length')) > 15 * 1024 * 1024) return reply(413,{error:'Choose a resume under 10 MB.'});
     const bodyText = await req.text();

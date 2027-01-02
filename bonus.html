@@ -6,7 +6,7 @@
 <title>Bonus Module: From Skill to System — Hella Build</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=course-qa-1" type="text/javascript"></script>
+<script src="app.js?v=course-qa-3" type="text/javascript"></script>
 <style>
 :root{--navy:#202328;--navy2:#F3F4F5;--gold:#715397;--gold2:#B494D8;--cyan:#715397;--white:#FFFFFF;--off:#F3F4F5;--text:#202328;--muted:#666B73;--border:rgba(32,35,40,0.1);--gold-border:rgba(180,148,216,0.3);}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
@@ -98,7 +98,7 @@ nav{position:sticky;top:0;z-index:200;background:rgba(10,16,32,.92);backdrop-fil
 @keyframes pulsegold{0%,100%{box-shadow:0 0 0 0 rgba(180,148,216,.5)}50%{box-shadow:0 0 0 6px rgba(180,148,216,0)}}
 .ws-instructions{background:rgba(180,148,216,.06);border:1px solid var(--gold-border);border-top:none;border-bottom:none;padding:16px 32px;font-size:13px;color:#A8ADB8;line-height:1.6;}
 .ws-instructions strong{color:var(--gold);}
-.ws-body{background:#F3F4F5;border:1px solid var(--gold-border);border-top:none;border-radius:0 0 16px 16px;padding:32px;}
+.ws-body{background:#F3F4F5;border:1px solid var(--gold-border);border-top:none;border-radius:0 0 16px 16px;padding:32px;margin:0;min-width:0;}
 
 .section-title{font-family:'Inter',sans-serif;font-size:13px;font-weight:700;color:var(--gold);margin-bottom:8px;margin-top:32px;letter-spacing:.02em;}
 .section-title:first-child{margin-top:0;}
@@ -296,10 +296,10 @@ nav{position:sticky;top:0;z-index:200;background:rgba(10,16,32,.92);backdrop-fil
           <div class="ws-title">Revenue Roadmap + 90-Day Plan</div>
           <div class="ws-subtitle">Documents 07 + 08 — Client Acquisition Plan + Revenue Roadmap</div>
         </div>
-        <div class="ws-save"><div class="save-dot" id="save-dot"></div><span id="save-txt">Ready</span></div>
+        <div class="ws-save"><div class="save-dot" id="save-dot"></div><span id="save-txt" role="status">Loading saved work…</span></div>
       </div>
       <div class="ws-instructions">Set your income goal, calculate the clients needed, and complete your 90-day plan and outreach plan.</div>
-      <div class="ws-body">
+      <fieldset class="ws-body" id="roadmap-fields" aria-label="Revenue Roadmap worksheet" disabled>
 
         <!-- Income Goals -->
         <div class="section-title">// Income Goals</div>
@@ -517,7 +517,7 @@ nav{position:sticky;top:0;z-index:200;background:rgba(10,16,32,.92);backdrop-fil
           </div>
         </div>
 
-      </div>
+      </fieldset>
     </div>
 
     <!-- FINAL LOCK-IN -->
@@ -526,7 +526,7 @@ nav{position:sticky;top:0;z-index:200;background:rgba(10,16,32,.92);backdrop-fil
       <div class="lockin-tag">Required decision</div>
       <div class="lockin-title">Write Your Launch Statement.</div>
       <p class="lockin-rule">State what you will launch, the deadline, and the actions you will take to get there.</p>
-      <textarea class="lockin-input" id="final-commitment" placeholder="What will you launch, by when, and which actions will you take?" oninput="autosave(); checkLockIn();"></textarea>
+      <textarea class="lockin-input" id="final-commitment" placeholder="What will you launch, by when, and which actions will you take?" oninput="autosave(); checkLockIn();" disabled></textarea>
       <div class="lockin-warn" id="lockin-warn">⚠ Write your full launch commitment before completing the course.</div>
       <div class="lockin-ok" id="lockin-ok">✓ Commitment documented. You're ready to graduate.</div>
     </div>
@@ -537,7 +537,7 @@ nav{position:sticky;top:0;z-index:200;background:rgba(10,16,32,.92);backdrop-fil
       <div class="final-title">Review Your Portfolio</div>
       <p class="final-sub">Save your plan, then review and download your business documents.</p>
       <div class="alert-msg" id="alert-complete"></div>
-      <button class="btn-complete" id="complete-btn" onclick="completeBonus()">
+      <button class="btn-complete" id="complete-btn" onclick="completeBonus()" disabled>
         Complete Course &amp; View Portfolio →
       </button>
     </div>
@@ -564,14 +564,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   const completed = await getProgress();
   renderCourseProgress(completed);
   if (completed.includes('module-bonus')) document.getElementById('next-btn').classList.add('unlocked');
-  const [saved, offer] = await Promise.all([
-    loadWorksheet('revenue-roadmap'), loadWorksheet('offer-blueprint')
-  ]);
+  let offer, saved;
+  try {
+    // Load the offer first so a restored roadmap can populate before its sync retry.
+    offer = await loadWorksheet('offer-blueprint');
+    saved = await loadWorksheet('revenue-roadmap');
+  } catch {
+    document.getElementById('save-txt').textContent = 'Reload to load saved work.';
+    return;
+  }
   populate({ 'math-price': offer?.['price-core-amount'] || offer?.['ps-core-price'] || '', ...saved });
   updateClientMath(false);
+  const completeButton = document.getElementById('complete-btn');
   if (completed.includes('module-bonus')) {
-    document.getElementById('complete-btn').textContent = 'Save & View Portfolio →';
+    completeButton.textContent = 'Save & View Portfolio →';
   }
+  document.getElementById('roadmap-fields').disabled = false;
+  document.getElementById('final-commitment').disabled = false;
+  completeButton.disabled = false;
 });
 function clientMathTotal(price, clients) {
   const amount = price.match(/^(?:\$\s*)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?:\s*(?:flat(?: fee)?|\/\s*mo(?:nth)?|per month|monthly))?$/i);
@@ -585,9 +595,9 @@ function updateClientMath(clearInvalid = true) {
   const total = clientMathTotal(fieldText('math-price'), fieldText('math-clients'));
   if (total || clearInvalid) document.getElementById('math-revenue').value = total;
 }
-function autosave(){clearTimeout(saveTimer);setSave('saving');saveTimer=setTimeout(doSave,1400);}
+function autosave(){clearTimeout(saveTimer);setSave('saving'); hbCacheCurrentDraft(); queueMicrotask(hbCacheCurrentDraft);saveTimer=setTimeout(doSave,1400);}
 async function doSave(){const{error}=await saveWorksheet('revenue-roadmap',collect());setSave(error?'error':'saved'); return { error };}
-function setSave(s){const dot=document.getElementById('save-dot');const txt=document.getElementById('save-txt');dot.className='save-dot';if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}else{txt.textContent='Error';}}
+function setSave(s){const dot=document.getElementById('save-dot');const txt=document.getElementById('save-txt');dot.className='save-dot';if(s==='saving'){dot.classList.add('saving');txt.textContent='Saving...';}else if(s==='saved'){dot.classList.add('saved');txt.textContent='Saved ✓';}else{txt.textContent='Not synced — keep this tab open';}}
 function collect(){
   const ids=['inc-baseline-mo','inc-baseline-yr','inc-baseline-clients','inc-real-mo','inc-real-yr','inc-real-clients','inc-stretch-mo','inc-stretch-yr','inc-stretch-clients',
     'math-price','math-clients','math-revenue','d1-focus','d1-actions','d1-win','d2-focus','d2-actions','d2-win','d3-focus','d3-actions','d3-win',
@@ -596,7 +606,7 @@ function collect(){
     'act-1','act-2','act-3','final-commitment'];
   const data={};ids.forEach(id=>{const el=document.getElementById(id);if(el)data[id]=el.value||'';});return data;
 }
-function populate(saved){Object.keys(saved).forEach(key=>{const el=document.getElementById(key);if(el)el.value=saved[key];});if(saved['final-commitment'])checkLockIn();setSave('saved');}
+function populate(saved){Object.keys(saved).forEach(key=>{const el=document.getElementById(key);if(el)el.value=saved[key];});if(saved['final-commitment'])checkLockIn();setSave(hbDraftDirty?'error':'saved');}
 function checkLockIn(){const val=document.getElementById('final-commitment').value.trim();document.getElementById('lockin-warn').style.display='none';document.getElementById('lockin-ok').style.display=val.length>80?'block':'none';}
 async function completeBonus(){
   const commitment=document.getElementById('final-commitment').value.trim();
