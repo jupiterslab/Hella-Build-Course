@@ -113,10 +113,26 @@ test('authenticated learner journey: orientation to portfolio, real saves, resum
   await page.locator('#final-agreement').fill('Scope includes the agreed workflow and one revision. The client provides requested materials on time. Payment and cancellation terms are confirmed in writing before starting.');
   await page.locator('#complete-btn').click();
   await expect(page.locator('#next-btn')).toHaveAttribute('href','bonus.html');
-  await page.locator('#next-btn').click();
-  await expect(page.locator('#nav-user')).toHaveText('QA Student');
+  // A slow initial read must not let the learner edit a roadmap that is still loading.
+  let releaseOfferRead;
+  const offerReadGate = new Promise(resolve => { releaseOfferRead = resolve; });
+  await page.route(url => url.pathname === '/rest/v1/worksheets' && url.searchParams.get('worksheet_name') === 'eq.offer-blueprint', async route => {
+    await offerReadGate;
+    await route.fallback();
+  }, { times:1 });
+  try {
+    await page.locator('#next-btn').click();
+    await expect(page.locator('#nav-user')).toHaveText('QA Student');
+    await expect(page.locator('#acq-message')).toBeDisabled();
+    await expect(page.locator('#final-commitment')).toBeDisabled();
+    await expect(page.locator('#complete-btn')).toBeDisabled();
+  } finally {
+    releaseOfferRead();
+  }
+  const launchCommitment = 'This month I will launch my workflow service, contact ten potential clients, conduct three discovery calls and track results every Friday.';
+  await expect(page.locator('#math-price')).toHaveValue('1500');
   await page.locator('#acq-message').fill('I help founders organize their intake and delivery systems.');
-  await page.locator('#final-commitment').fill('This month I will launch my workflow service, contact ten potential clients, conduct three discovery calls and track results every Friday.');
+  await page.locator('#final-commitment').fill(launchCommitment);
   await page.locator('#complete-btn').click();
   await expect(page).toHaveURL(/portfolio\.html/);
   await expect(page.locator('#prog-pct')).toHaveText('8 / 8');
@@ -133,8 +149,10 @@ test('authenticated learner journey: orientation to portfolio, real saves, resum
   // Check saved rows directly through the local test backend, not browser storage.
   const rows=await apiCall('/rest/v1/worksheets?select=worksheet_name,data&user_id=eq.'+user.id);
   expect(rows.map(row=>row.worksheet_name).sort()).toEqual(['delivery-system-map','direction-compass','harvest-matrix','offer-blueprint','revenue-roadmap','scope-protection-toolkit','skill-stack-builder'].sort());
+  expect(rows.find(row=>row.worksheet_name==='revenue-roadmap').data['final-commitment']).toBe(launchCommitment);
   const progress=await apiCall('/rest/v1/progress?select=module_id,completed&user_id=eq.'+user.id);
   expect(progress.filter(row=>row.completed)).toHaveLength(8);
+  expect(progress).toContainEqual({module_id:'module-bonus',completed:true});
   // Mobile-sized viewport: saved work and existing progression remain accessible.
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+'/module2.html');
